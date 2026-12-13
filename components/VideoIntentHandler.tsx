@@ -37,7 +37,7 @@ export default function VideoIntentHandler() {
       ultimoVideo.current = video.uri;
       ultimoHorario.current = agora;
 
-      router.push({
+      router.replace({
         pathname: "/player",
         params: {
           id: video.id,

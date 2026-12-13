@@ -18,17 +18,24 @@ export type Pasta = {
 };
 
 export async function solicitarPermissao(): Promise<boolean> {
-  const permissao = await MediaLibrary.requestPermissionsAsync(
-    false,
-    ["video"]
-  );
+  const atual = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+
+  if (atual.granted) {
+    return true;
+  }
+
+  if (!atual.canAskAgain) {
+    return false;
+  }
+
+  const permissao = await MediaLibrary.requestPermissionsAsync(false, [
+    "video",
+  ]);
 
   return permissao.granted;
 }
 
-export async function listarVideos(
-  pastaId?: string
-): Promise<Video[]> {
+export async function listarVideos(pastaId?: string): Promise<Video[]> {
   const videos: Video[] = [];
 
   let cursor: string | undefined;
@@ -84,9 +91,7 @@ export async function listarPastas(): Promise<Pasta[]> {
     }
   }
 
-  return pastas.sort((a, b) =>
-    a.nome.localeCompare(b.nome, "pt-BR")
-  );
+  return pastas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
 export function formatarDuracao(segundos: number): string {

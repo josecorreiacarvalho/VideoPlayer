@@ -26,8 +26,6 @@ export default function RootLayout() {
     <>
       <StatusBar style="light" />
 
-      <VideoIntentHandler />
-
       <Stack
         screenOptions={{
           headerShown: false,
@@ -37,7 +35,10 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="player" />
       </Stack>
+
+      <VideoIntentHandler />
     </>
   );
 }
