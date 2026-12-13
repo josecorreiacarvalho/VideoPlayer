@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -13,16 +8,16 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { formatarDuracao } from "../lib/biblioteca";
 
-import {
-  ehFavorito,
-  alternarFavorito,
-} from "../lib/favoritos";
+import { ehFavorito, alternarFavorito } from "../lib/favoritos";
 
 import {
   listarHistorico,
   registrarReproducao,
   salvarPosicao,
 } from "../lib/historico";
+
+import { compartilharVideo } from "../lib/videoIntent";
+import { Modal } from "react-native";
 
 export default function PlayerScreen() {
   const router = useRouter();
@@ -47,20 +42,16 @@ export default function PlayerScreen() {
   const [velocidade, setVelocidade] = useState(1);
   const [posicao, setPosicao] = useState(0);
   const [total, setTotal] = useState(duracao);
+  const [aviso, setAviso] = useState<string | null>(null);
 
-  const player = useVideoPlayer(
-    uri ? { uri } : null,
-    (player) => {
-      player.loop = false;
-      player.timeUpdateEventInterval = 0.5;
-    }
-  );
+  const player = useVideoPlayer(uri ? { uri } : null, (player) => {
+    player.loop = false;
+    player.timeUpdateEventInterval = 0.5;
+  });
 
-  const { isPlaying } = useEvent(
-    player,
-    "playingChange",
-    { isPlaying: player.playing }
-  );
+  const { isPlaying } = useEvent(player, "playingChange", {
+    isPlaying: player.playing,
+  });
 
   useEffect(() => {
     let ativo = true;
@@ -77,17 +68,12 @@ export default function PlayerScreen() {
 
         if (!ativo) return;
 
-        const anterior = historico.find(
-          (item) => item.id === id
-        );
+        const anterior = historico.find((item) => item.id === id);
 
         const tempoTotal = player.duration || duracao;
 
         const inicio =
-          anterior &&
-          anterior.posicao < tempoTotal - 3
-            ? anterior.posicao
-            : 0;
+          anterior && anterior.posicao < tempoTotal - 3 ? anterior.posicao : 0;
 
         player.currentTime = inicio;
 
@@ -114,29 +100,21 @@ export default function PlayerScreen() {
       }
     }
 
-    const status = player.addListener(
-      "statusChange",
-      ({ status }) => {
-        if (status === "readyToPlay") {
-          void iniciar();
-        }
+    const status = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") {
+        void iniciar();
       }
-    );
+    });
 
-    const tempo = player.addListener(
-      "timeUpdate",
-      ({ currentTime }) => {
-        ultimaPosicao = currentTime;
-        setPosicao(currentTime);
-        setTotal(player.duration || duracao);
-      }
-    );
+    const tempo = player.addListener("timeUpdate", ({ currentTime }) => {
+      ultimaPosicao = currentTime;
+      setPosicao(currentTime);
+      setTotal(player.duration || duracao);
+    });
 
     const intervalo = setInterval(() => {
       if (iniciado && id) {
-        void salvarPosicao(id, ultimaPosicao).catch(
-          () => {}
-        );
+        void salvarPosicao(id, ultimaPosicao).catch(() => {});
       }
     }, 5000);
 
@@ -153,9 +131,7 @@ export default function PlayerScreen() {
       clearInterval(intervalo);
 
       if (iniciado && id) {
-        void salvarPosicao(id, ultimaPosicao).catch(
-          () => {}
-        );
+        void salvarPosicao(id, ultimaPosicao).catch(() => {});
       }
     };
   }, [player, id, nome, uri, duracao]);
@@ -171,10 +147,7 @@ export default function PlayerScreen() {
   function avancar(segundos: number) {
     player.currentTime = Math.max(
       0,
-      Math.min(
-        player.duration || total,
-        player.currentTime + segundos
-      )
+      Math.min(player.duration || total, player.currentTime + segundos),
     );
   }
 
@@ -183,12 +156,20 @@ export default function PlayerScreen() {
 
     const indice = opcoes.indexOf(velocidade);
 
-    const proxima =
-      opcoes[(indice + 1) % opcoes.length];
+    const proxima = opcoes[(indice + 1) % opcoes.length];
 
     player.playbackRate = proxima;
 
     setVelocidade(proxima);
+  }
+
+  async function compartilhar() {
+    try {
+      player.pause();
+      await compartilharVideo(uri);
+    } catch {
+      setAviso("Não foi possível compartilhar este vídeo.");
+    }
   }
 
   async function marcarFavorito() {
@@ -210,9 +191,7 @@ export default function PlayerScreen() {
   }
 
   const progresso =
-    total > 0
-      ? Math.min(100, Math.max(0, (posicao / total) * 100))
-      : 0;
+    total > 0 ? Math.min(100, Math.max(0, (posicao / total) * 100)) : 0;
 
   return (
     <View
@@ -229,27 +208,28 @@ export default function PlayerScreen() {
           style={styles.iconButton}
           onPress={() => router.back()}
         >
-          <Ionicons
-            name="arrow-back"
-            size={26}
-            color="#FFFFFF"
-          />
+          <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
         </TouchableOpacity>
 
-        <Text style={styles.title}>
-          VideoPlayer
-        </Text>
+        <Text style={styles.title}>VideoPlayer</Text>
 
-        <TouchableOpacity
-          style={styles.iconButton}
-          onPress={marcarFavorito}
-        >
-          <Ionicons
-            name={favorito ? "star" : "star-outline"}
-            size={26}
-            color={favorito ? "#FBBF24" : "#FFFFFF"}
-          />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={compartilhar}
+            accessibilityLabel="Compartilhar vídeo"
+          >
+            <Ionicons name="share-social-outline" size={25} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.iconButton} onPress={marcarFavorito}>
+            <Ionicons
+              name={favorito ? "star" : "star-outline"}
+              size={26}
+              color={favorito ? "#FBBF24" : "#FFFFFF"}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.videoContainer}>
@@ -265,10 +245,7 @@ export default function PlayerScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text
-          style={styles.videoName}
-          numberOfLines={2}
-        >
+        <Text style={styles.videoName} numberOfLines={2}>
           {nome}
         </Text>
 
@@ -276,42 +253,25 @@ export default function PlayerScreen() {
           activeOpacity={1}
           style={styles.progressArea}
           onLayout={(event) => {
-            barraRef.current =
-              event.nativeEvent.layout.width;
+            barraRef.current = event.nativeEvent.layout.width;
           }}
           onPress={(event) => {
             if (barraRef.current > 0 && total > 0) {
-              const percentual =
-                event.nativeEvent.locationX /
-                barraRef.current;
+              const percentual = event.nativeEvent.locationX / barraRef.current;
 
-              player.currentTime =
-                Math.max(0, Math.min(1, percentual)) *
-                total;
+              player.currentTime = Math.max(0, Math.min(1, percentual)) * total;
             }
           }}
         >
-          <View
-            pointerEvents="none"
-            style={styles.progressTrack}
-          >
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${progresso}%` },
-              ]}
-            />
+          <View pointerEvents="none" style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progresso}%` }]} />
           </View>
         </TouchableOpacity>
 
         <View style={styles.times}>
-          <Text style={styles.time}>
-            {formatarDuracao(posicao)}
-          </Text>
+          <Text style={styles.time}>{formatarDuracao(posicao)}</Text>
 
-          <Text style={styles.time}>
-            {formatarDuracao(total)}
-          </Text>
+          <Text style={styles.time}>{formatarDuracao(total)}</Text>
         </View>
 
         <View style={styles.controls}>
@@ -319,15 +279,9 @@ export default function PlayerScreen() {
             style={styles.seekButton}
             onPress={() => avancar(-10)}
           >
-            <Ionicons
-              name="play-back-outline"
-              size={32}
-              color="#F1F5F9"
-            />
+            <Ionicons name="play-back-outline" size={32} color="#F1F5F9" />
 
-            <Text style={styles.controlText}>
-              10 s
-            </Text>
+            <Text style={styles.controlText}>10 s</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -345,65 +299,55 @@ export default function PlayerScreen() {
             style={styles.seekButton}
             onPress={() => avancar(10)}
           >
-            <Ionicons
-              name="play-forward-outline"
-              size={32}
-              color="#F1F5F9"
-            />
+            <Ionicons name="play-forward-outline" size={32} color="#F1F5F9" />
 
-            <Text style={styles.controlText}>
-              10 s
-            </Text>
+            <Text style={styles.controlText}>10 s</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.tools}>
-          <TouchableOpacity
-            style={styles.tool}
-            onPress={alterarVelocidade}
-          >
-            <Ionicons
-              name="speedometer-outline"
-              size={25}
-              color="#38BDF8"
-            />
+          <TouchableOpacity style={styles.tool} onPress={alterarVelocidade}>
+            <Ionicons name="speedometer-outline" size={25} color="#38BDF8" />
 
-            <Text style={styles.controlText}>
-              {velocidade}x
-            </Text>
+            <Text style={styles.controlText}>{velocidade}x</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.tool}
-            onPress={janelaFlutuante}
-          >
-            <Ionicons
-              name="browsers-outline"
-              size={25}
-              color="#38BDF8"
-            />
+          <TouchableOpacity style={styles.tool} onPress={janelaFlutuante}>
+            <Ionicons name="browsers-outline" size={25} color="#38BDF8" />
 
-            <Text style={styles.controlText}>
-              Flutuante
-            </Text>
+            <Text style={styles.controlText}>Flutuante</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.tool}
-            onPress={telaCheia}
-          >
-            <Ionicons
-              name="expand-outline"
-              size={25}
-              color="#38BDF8"
-            />
+          <TouchableOpacity style={styles.tool} onPress={telaCheia}>
+            <Ionicons name="expand-outline" size={25} color="#38BDF8" />
 
-            <Text style={styles.controlText}>
-              Tela cheia
-            </Text>
+            <Text style={styles.controlText}>Tela cheia</Text>
           </TouchableOpacity>
         </View>
       </View>
+      <Modal
+        visible={aviso !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAviso(null)}
+      >
+        <View style={styles.alertOverlay}>
+          <View style={styles.alertCard}>
+            <Ionicons name="alert-circle-outline" size={42} color="#38BDF8" />
+
+            <Text style={styles.alertTitle}>VideoPlayer</Text>
+
+            <Text style={styles.alertMessage}>{aviso}</Text>
+
+            <TouchableOpacity
+              style={styles.alertButton}
+              onPress={() => setAviso(null)}
+            >
+              <Text style={styles.alertButtonText}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -501,6 +445,54 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
 
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.60)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 28,
+  },
+
+  alertCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "rgba(20, 36, 56, 0.95)",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.35)",
+    padding: 24,
+    alignItems: "center",
+    gap: 14,
+  },
+
+  alertTitle: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 20,
+    color: "#FFFFFF",
+  },
+
+  alertMessage: {
+    fontFamily: "Poppins_400Regular",
+    fontSize: 14,
+    color: "#CBD5E1",
+    textAlign: "center",
+  },
+
+  alertButton: {
+    backgroundColor: "#1685ED",
+    borderRadius: 14,
+    paddingVertical: 12,
+    width: "100%",
+    alignItems: "center",
+    marginTop: 6,
+  },
+
+  alertButtonText: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 15,
+    color: "#FFFFFF",
+  },
+
   seekButton: {
     alignItems: "center",
     gap: 4,
@@ -532,5 +524,10 @@ const styles = StyleSheet.create({
   tool: {
     alignItems: "center",
     gap: 6,
+  },
+
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
   },
 });

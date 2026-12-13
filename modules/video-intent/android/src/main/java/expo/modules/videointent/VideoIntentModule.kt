@@ -13,6 +13,62 @@ class VideoIntentModule : Module() {
 
         Name("VideoIntent")
 
+        AsyncFunction("compartilharVideo") { address: String ->
+
+    val activity = appContext.currentActivity
+        ?: error("VideoPlayer indisponível.")
+
+val original = android.net.Uri.parse(address)
+
+val uri = when (original.scheme) {
+    "content" -> original
+
+    "file" -> {
+        val path = original.path
+            ?: error("Arquivo inválido.")
+
+        val collection =
+            android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
+        activity.contentResolver.query(
+            collection,
+            arrayOf(android.provider.MediaStore.Video.Media._ID),
+            "${android.provider.MediaStore.Video.Media.DATA} = ?",
+            arrayOf(path),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                android.content.ContentUris.withAppendedId(
+                    collection,
+                    cursor.getLong(0)
+                )
+            } else {
+                null
+            }
+        } ?: error("Vídeo não encontrado na biblioteca.")
+    }
+
+    else -> error("Endereço de vídeo incompatível.")
+}
+
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "video/*"
+
+        putExtra(Intent.EXTRA_STREAM, uri)
+
+        clipData = android.content.ClipData.newRawUri(
+            "Vídeo", uri
+        )
+
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    activity.startActivity(
+        Intent.createChooser(intent, "Compartilhar vídeo")
+    )
+
+}.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
+
         Events("onVideoReceived")
 
         OnNewIntent { intent ->
