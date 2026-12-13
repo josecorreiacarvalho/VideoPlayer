@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  BackHandler,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -136,6 +142,16 @@ export default function PlayerScreen() {
     };
   }, [player, id, nome, uri, duracao]);
 
+  function voltar() {
+    player.pause();
+
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      BackHandler.exitApp();
+    }
+  }
+
   function reproduzirPausar() {
     if (player.playing) {
       player.pause();
@@ -206,7 +222,7 @@ export default function PlayerScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => router.back()}
+          onPress={voltar}
         >
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
         </TouchableOpacity>
