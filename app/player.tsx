@@ -1,0 +1,536 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { useEvent } from "expo";
+import Ionicons from "@expo/vector-icons/Ionicons";
+
+import { formatarDuracao } from "../lib/biblioteca";
+
+import {
+  ehFavorito,
+  alternarFavorito,
+} from "../lib/favoritos";
+
+import {
+  listarHistorico,
+  registrarReproducao,
+  salvarPosicao,
+} from "../lib/historico";
+
+export default function PlayerScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const params = useLocalSearchParams<{
+    id: string;
+    nome: string;
+    uri: string;
+    duracao: string;
+  }>();
+
+  const id = params.id || params.uri || "";
+  const nome = params.nome || "Vídeo";
+  const uri = params.uri || "";
+  const duracao = Number(params.duracao) || 0;
+
+  const videoRef = useRef<VideoView>(null);
+  const barraRef = useRef(0);
+
+  const [favorito, setFavorito] = useState(false);
+  const [velocidade, setVelocidade] = useState(1);
+  const [posicao, setPosicao] = useState(0);
+  const [total, setTotal] = useState(duracao);
+
+  const player = useVideoPlayer(
+    uri ? { uri } : null,
+    (player) => {
+      player.loop = false;
+      player.timeUpdateEventInterval = 0.5;
+    }
+  );
+
+  const { isPlaying } = useEvent(
+    player,
+    "playingChange",
+    { isPlaying: player.playing }
+  );
+
+  useEffect(() => {
+    let ativo = true;
+    let iniciado = false;
+    let ultimaPosicao = 0;
+
+    async function iniciar() {
+      if (iniciado || !uri || !ativo) return;
+
+      iniciado = true;
+
+      try {
+        const historico = await listarHistorico();
+
+        if (!ativo) return;
+
+        const anterior = historico.find(
+          (item) => item.id === id
+        );
+
+        const tempoTotal = player.duration || duracao;
+
+        const inicio =
+          anterior &&
+          anterior.posicao < tempoTotal - 3
+            ? anterior.posicao
+            : 0;
+
+        player.currentTime = inicio;
+
+        ultimaPosicao = inicio;
+
+        setPosicao(inicio);
+        setTotal(tempoTotal);
+
+        await registrarReproducao({
+          id,
+          nome,
+          uri,
+          posicao: inicio,
+          duracao: tempoTotal,
+        });
+
+        if (!ativo) return;
+
+        setFavorito(await ehFavorito(id));
+
+        if (ativo) player.play();
+      } catch {
+        if (ativo) player.play();
+      }
+    }
+
+    const status = player.addListener(
+      "statusChange",
+      ({ status }) => {
+        if (status === "readyToPlay") {
+          void iniciar();
+        }
+      }
+    );
+
+    const tempo = player.addListener(
+      "timeUpdate",
+      ({ currentTime }) => {
+        ultimaPosicao = currentTime;
+        setPosicao(currentTime);
+        setTotal(player.duration || duracao);
+      }
+    );
+
+    const intervalo = setInterval(() => {
+      if (iniciado && id) {
+        void salvarPosicao(id, ultimaPosicao).catch(
+          () => {}
+        );
+      }
+    }, 5000);
+
+    if (player.status === "readyToPlay") {
+      void iniciar();
+    }
+
+    return () => {
+      ativo = false;
+
+      status.remove();
+      tempo.remove();
+
+      clearInterval(intervalo);
+
+      if (iniciado && id) {
+        void salvarPosicao(id, ultimaPosicao).catch(
+          () => {}
+        );
+      }
+    };
+  }, [player, id, nome, uri, duracao]);
+
+  function reproduzirPausar() {
+    if (player.playing) {
+      player.pause();
+    } else {
+      player.play();
+    }
+  }
+
+  function avancar(segundos: number) {
+    player.currentTime = Math.max(
+      0,
+      Math.min(
+        player.duration || total,
+        player.currentTime + segundos
+      )
+    );
+  }
+
+  function alterarVelocidade() {
+    const opcoes = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+    const indice = opcoes.indexOf(velocidade);
+
+    const proxima =
+      opcoes[(indice + 1) % opcoes.length];
+
+    player.playbackRate = proxima;
+
+    setVelocidade(proxima);
+  }
+
+  async function marcarFavorito() {
+    try {
+      setFavorito(await alternarFavorito(id));
+    } catch {}
+  }
+
+  async function telaCheia() {
+    try {
+      await videoRef.current?.enterFullscreen();
+    } catch {}
+  }
+
+  async function janelaFlutuante() {
+    try {
+      await videoRef.current?.startPictureInPicture();
+    } catch {}
+  }
+
+  const progresso =
+    total > 0
+      ? Math.min(100, Math.max(0, (posicao / total) * 100))
+      : 0;
+
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: insets.top + 10,
+          paddingBottom: insets.bottom + 12,
+        },
+      ]}
+    >
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={() => router.back()}
+        >
+          <Ionicons
+            name="arrow-back"
+            size={26}
+            color="#FFFFFF"
+          />
+        </TouchableOpacity>
+
+        <Text style={styles.title}>
+          VideoPlayer
+        </Text>
+
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={marcarFavorito}
+        >
+          <Ionicons
+            name={favorito ? "star" : "star-outline"}
+            size={26}
+            color={favorito ? "#FBBF24" : "#FFFFFF"}
+          />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.videoContainer}>
+        <VideoView
+          ref={videoRef}
+          player={player}
+          style={styles.video}
+          contentFit="contain"
+          nativeControls={false}
+          fullscreenOptions={{ enable: true }}
+          allowsPictureInPicture
+        />
+      </View>
+
+      <View style={styles.card}>
+        <Text
+          style={styles.videoName}
+          numberOfLines={2}
+        >
+          {nome}
+        </Text>
+
+        <TouchableOpacity
+          activeOpacity={1}
+          style={styles.progressArea}
+          onLayout={(event) => {
+            barraRef.current =
+              event.nativeEvent.layout.width;
+          }}
+          onPress={(event) => {
+            if (barraRef.current > 0 && total > 0) {
+              const percentual =
+                event.nativeEvent.locationX /
+                barraRef.current;
+
+              player.currentTime =
+                Math.max(0, Math.min(1, percentual)) *
+                total;
+            }
+          }}
+        >
+          <View
+            pointerEvents="none"
+            style={styles.progressTrack}
+          >
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${progresso}%` },
+              ]}
+            />
+          </View>
+        </TouchableOpacity>
+
+        <View style={styles.times}>
+          <Text style={styles.time}>
+            {formatarDuracao(posicao)}
+          </Text>
+
+          <Text style={styles.time}>
+            {formatarDuracao(total)}
+          </Text>
+        </View>
+
+        <View style={styles.controls}>
+          <TouchableOpacity
+            style={styles.seekButton}
+            onPress={() => avancar(-10)}
+          >
+            <Ionicons
+              name="play-back-outline"
+              size={32}
+              color="#F1F5F9"
+            />
+
+            <Text style={styles.controlText}>
+              10 s
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.playButton}
+            onPress={reproduzirPausar}
+          >
+            <Ionicons
+              name={isPlaying ? "pause" : "play"}
+              size={38}
+              color="#FFFFFF"
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.seekButton}
+            onPress={() => avancar(10)}
+          >
+            <Ionicons
+              name="play-forward-outline"
+              size={32}
+              color="#F1F5F9"
+            />
+
+            <Text style={styles.controlText}>
+              10 s
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.tools}>
+          <TouchableOpacity
+            style={styles.tool}
+            onPress={alterarVelocidade}
+          >
+            <Ionicons
+              name="speedometer-outline"
+              size={25}
+              color="#38BDF8"
+            />
+
+            <Text style={styles.controlText}>
+              {velocidade}x
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tool}
+            onPress={janelaFlutuante}
+          >
+            <Ionicons
+              name="browsers-outline"
+              size={25}
+              color="#38BDF8"
+            />
+
+            <Text style={styles.controlText}>
+              Flutuante
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tool}
+            onPress={telaCheia}
+          >
+            <Ionicons
+              name="expand-outline"
+              size={25}
+              color="#38BDF8"
+            />
+
+            <Text style={styles.controlText}>
+              Tela cheia
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#080F1C",
+    paddingHorizontal: 12,
+    gap: 12,
+  },
+
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 48,
+  },
+
+  title: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 19,
+    color: "#F1F5F9",
+  },
+
+  iconButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  videoContainer: {
+    flex: 1,
+    backgroundColor: "#000000",
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+
+  video: {
+    width: "100%",
+    height: "100%",
+  },
+
+  card: {
+    backgroundColor: "rgba(15, 30, 48, 0.85)",
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.25)",
+    padding: 16,
+    gap: 10,
+  },
+
+  videoName: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 14,
+    color: "#F1F5F9",
+    textAlign: "center",
+  },
+
+  progressArea: {
+    height: 24,
+    justifyContent: "center",
+  },
+
+  progressTrack: {
+    height: 6,
+    backgroundColor: "#334155",
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+
+  progressFill: {
+    height: "100%",
+    backgroundColor: "#38BDF8",
+    borderRadius: 8,
+  },
+
+  times: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+
+  time: {
+    fontFamily: "Poppins_400Regular",
+    fontSize: 12,
+    color: "#CBD5E1",
+  },
+
+  controls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 34,
+    paddingVertical: 12,
+  },
+
+  seekButton: {
+    alignItems: "center",
+    gap: 4,
+  },
+
+  playButton: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "#1685ED",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  controlText: {
+    fontFamily: "Poppins_500Medium",
+    fontSize: 11,
+    color: "#CBD5E1",
+  },
+
+  tools: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(148, 163, 184, 0.20)",
+    paddingTop: 14,
+  },
+
+  tool: {
+    alignItems: "center",
+    gap: 6,
+  },
+});
