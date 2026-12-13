@@ -413,8 +413,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.25)",
-    padding: 16,
-    gap: 10,
+    padding: 12,
+    gap: 4,
   },
 
   videoName: {
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   },
 
   progressArea: {
-    height: 24,
+    height: 20,
     justifyContent: "center",
   },
 
@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 34,
-    paddingVertical: 12,
+    paddingVertical: 4,
   },
 
   alertOverlay: {
@@ -515,9 +515,9 @@ const styles = StyleSheet.create({
   },
 
   playButton: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: "#1685ED",
     alignItems: "center",
     justifyContent: "center",
@@ -534,12 +534,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     borderTopWidth: 1,
     borderTopColor: "rgba(148, 163, 184, 0.20)",
-    paddingTop: 14,
+    paddingTop: 8,
   },
 
   tool: {
     alignItems: "center",
-    gap: 6,
+    gap: 3,
   },
 
   headerActions: {
