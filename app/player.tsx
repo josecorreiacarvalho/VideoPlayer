@@ -220,10 +220,7 @@ export default function PlayerScreen() {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.iconButton}
-          onPress={voltar}
-        >
+        <TouchableOpacity style={styles.iconButton} onPress={voltar}>
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
         </TouchableOpacity>
 
@@ -293,11 +290,11 @@ export default function PlayerScreen() {
         <View style={styles.controls}>
           <TouchableOpacity
             style={styles.seekButton}
-            onPress={() => avancar(-10)}
+            onPress={() => avancar(-5)}
           >
             <Ionicons name="play-back-outline" size={32} color="#F1F5F9" />
 
-            <Text style={styles.controlText}>10 s</Text>
+           
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -306,36 +303,51 @@ export default function PlayerScreen() {
           >
             <Ionicons
               name={isPlaying ? "pause" : "play"}
-              size={38}
+              size={26}
               color="#FFFFFF"
             />
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.seekButton}
-            onPress={() => avancar(10)}
+            onPress={() => avancar(5)}
           >
             <Ionicons name="play-forward-outline" size={32} color="#F1F5F9" />
 
-            <Text style={styles.controlText}>10 s</Text>
+            
           </TouchableOpacity>
         </View>
 
         <View style={styles.tools}>
           <TouchableOpacity style={styles.tool} onPress={alterarVelocidade}>
-            <Ionicons name="speedometer-outline" size={25} color="#38BDF8" />
+            <Ionicons
+              name="speedometer-outline"
+              size={25}
+              color="#38BDF8"
+              style={{ transform: [{ translateY: 5 }] }}
+            />
 
             <Text style={styles.controlText}>{velocidade}x</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tool} onPress={janelaFlutuante}>
-            <Ionicons name="browsers-outline" size={25} color="#38BDF8" />
+            <Ionicons
+              name="browsers-outline"
+              size={25}
+              color="#38BDF8"
+              style={{ transform: [{ translateY: 5 }] }}
+            />
 
             <Text style={styles.controlText}>Flutuante</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tool} onPress={telaCheia}>
-            <Ionicons name="expand-outline" size={25} color="#38BDF8" />
+            <Ionicons
+              name="expand-outline"
+              size={25}
+              color="#38BDF8"
+              style={{ transform: [{ translateY: 5 }] }}
+            />
 
             <Text style={styles.controlText}>Tela cheia</Text>
           </TouchableOpacity>
@@ -413,8 +425,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.25)",
-    padding: 12,
-    gap: 4,
+    padding: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 0,
   },
 
   videoName: {
@@ -425,7 +439,7 @@ const styles = StyleSheet.create({
   },
 
   progressArea: {
-    height: 20,
+    height: 5,
     justifyContent: "center",
   },
 
@@ -458,7 +472,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 34,
-    paddingVertical: 4,
+    paddingVertical: 0,
+    transform: [{ translateY: -5 }],
   },
 
   alertOverlay: {
@@ -515,12 +530,13 @@ const styles = StyleSheet.create({
   },
 
   playButton: {
-    width: 64,
-    height: 64,
+    width: 44,
+    height: 44,
     borderRadius: 32,
-    backgroundColor: "#1685ED",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
+   
   },
 
   controlText: {
@@ -533,13 +549,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     borderTopWidth: 1,
-    borderTopColor: "rgba(148, 163, 184, 0.20)",
-    paddingTop: 8,
+    borderTopColor: "rgba(148,163,184,0.20)",
+    paddingTop: 6,
   },
 
   tool: {
     alignItems: "center",
-    gap: 3,
+    gap: 4,
   },
 
   headerActions: {
