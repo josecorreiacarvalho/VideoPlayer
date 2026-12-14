@@ -202,8 +202,15 @@ export default function PlayerScreen() {
 
   async function janelaFlutuante() {
     try {
-      await videoRef.current?.startPictureInPicture();
-    } catch {}
+      if (!videoRef.current) {
+        setAviso("Reprodutor indisponível.");
+        return;
+      }
+
+      await videoRef.current.startPictureInPicture();
+    } catch (erro) {
+      setAviso(`Não foi possível abrir a janela flutuante: ${String(erro)}`);
+    }
   }
 
   const progresso =
@@ -293,8 +300,6 @@ export default function PlayerScreen() {
             onPress={() => avancar(-5)}
           >
             <Ionicons name="play-back-outline" size={32} color="#F1F5F9" />
-
-           
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -313,8 +318,6 @@ export default function PlayerScreen() {
             onPress={() => avancar(5)}
           >
             <Ionicons name="play-forward-outline" size={32} color="#F1F5F9" />
-
-            
           </TouchableOpacity>
         </View>
 
@@ -536,7 +539,6 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
-   
   },
 
   controlText: {
