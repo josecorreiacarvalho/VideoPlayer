@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   BackHandler,
+  StatusBar,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -44,6 +45,7 @@ export default function PlayerScreen() {
   const videoRef = useRef<VideoView>(null);
   const barraRef = useRef(0);
 
+  const [emTelaCheia, setEmTelaCheia] = useState(false);
   const [favorito, setFavorito] = useState(false);
   const [velocidade, setVelocidade] = useState(1);
   const [posicao, setPosicao] = useState(0);
@@ -194,11 +196,18 @@ export default function PlayerScreen() {
     } catch {}
   }
 
-  async function telaCheia() {
-    try {
-      await videoRef.current?.enterFullscreen();
-    } catch {}
+  function telaCheia() {
+    setEmTelaCheia(true);
   }
+
+  useEffect(() => {
+    if (!emTelaCheia) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setEmTelaCheia(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [emTelaCheia]);
 
   async function janelaFlutuante() {
     try {
@@ -221,12 +230,16 @@ export default function PlayerScreen() {
       style={[
         styles.container,
         {
-          paddingTop: insets.top + 10,
-          paddingBottom: insets.bottom + 12,
+          paddingTop: emTelaCheia ? 0 : insets.top + 10,
+          paddingBottom: emTelaCheia ? 0 : insets.bottom + 12,
+          paddingHorizontal: emTelaCheia ? 0 : 12,
+          gap: emTelaCheia ? 0 : 12,
+          backgroundColor: emTelaCheia ? "#000000" : "#080F1C",
         },
       ]}
     >
-      <View style={styles.header}>
+      <StatusBar hidden={emTelaCheia} />
+      <View style={[styles.header, emTelaCheia && { display: "none" }]}>
         <TouchableOpacity style={styles.iconButton} onPress={voltar}>
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
         </TouchableOpacity>
@@ -252,19 +265,30 @@ export default function PlayerScreen() {
         </View>
       </View>
 
-      <View style={styles.videoContainer}>
+      <View style={[styles.videoContainer, emTelaCheia && { borderRadius: 0 }]}>
         <VideoView
           ref={videoRef}
           player={player}
           style={styles.video}
           contentFit="contain"
           nativeControls={false}
-          fullscreenOptions={{ enable: true }}
+          fullscreenOptions={{ enable: false }}
+          surfaceType="textureView"
           allowsPictureInPicture
         />
+        {emTelaCheia && (
+          <TouchableOpacity
+            style={[styles.fullscreenBack, { top: Math.max(insets.top - 8, 4) }]}
+            onPress={() => setEmTelaCheia(false)}
+            accessibilityLabel="Sair da tela cheia"
+          >
+            <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
       </View>
 
-      <View style={styles.card}>
+      <View style={[styles.card, emTelaCheia && styles.fullscreenControls, emTelaCheia && { bottom: Math.max(insets.bottom, 8) }]}>
+        {!emTelaCheia && (<>
         <Text style={styles.videoName} numberOfLines={2}>
           {nome}
         </Text>
@@ -294,7 +318,9 @@ export default function PlayerScreen() {
           <Text style={styles.time}>{formatarDuracao(total)}</Text>
         </View>
 
-        <View style={styles.controls}>
+        </>)}
+
+        <View style={[styles.controls, emTelaCheia && { justifyContent: "space-around", gap: 0, transform: [{ translateY: 0 }] }]}>
           <TouchableOpacity
             style={styles.seekButton}
             onPress={() => avancar(-5)}
@@ -319,8 +345,13 @@ export default function PlayerScreen() {
           >
             <Ionicons name="play-forward-outline" size={32} color="#F1F5F9" />
           </TouchableOpacity>
+        {emTelaCheia && (
+          <TouchableOpacity style={styles.playButton} onPress={() => setEmTelaCheia(false)} accessibilityLabel="Sair da tela cheia">
+            <Ionicons name="contract-outline" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
         </View>
-
+        {!emTelaCheia && (
         <View style={styles.tools}>
           <TouchableOpacity style={styles.tool} onPress={alterarVelocidade}>
             <Ionicons
@@ -344,17 +375,18 @@ export default function PlayerScreen() {
             <Text style={styles.controlText}>Flutuante</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.tool} onPress={telaCheia}>
+          <TouchableOpacity style={styles.tool} onPress={emTelaCheia ? () => setEmTelaCheia(false) : telaCheia}>
             <Ionicons
-              name="expand-outline"
+              name={emTelaCheia ? "contract-outline" : "expand-outline"}
               size={25}
               color="#38BDF8"
               style={{ transform: [{ translateY: 5 }] }}
             />
 
-            <Text style={styles.controlText}>Tela cheia</Text>
+            <Text style={styles.controlText}>{emTelaCheia ? "Sair da tela cheia" : "Tela cheia"}</Text>
           </TouchableOpacity>
         </View>
+        )}
       </View>
       <Modal
         visible={aviso !== null}
@@ -409,6 +441,32 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  fullscreenControls: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderRadius: 22,
+    paddingVertical: 6,
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
+    elevation: 10,
+  },
+
+  fullscreenBack: {
+    position: "absolute",
+    left: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+    elevation: 10,
   },
 
   videoContainer: {
