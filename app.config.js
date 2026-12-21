@@ -3,14 +3,24 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    name: isDev ? "VideoPlayer DEV" : "VideoPlayer",
+
+    name: isDev ? "MediaPlayer DEV" : "MediaPlayer",
+
     scheme: isDev ? "videoplayer-dev" : "videoplayer",
+
+    icon: "./assets/images/mediaplayer-icon.png",
 
     android: {
       ...config.android,
+
       package: isDev
         ? "com.jcorreiacarvalho.videoplayer.dev"
         : "com.jcorreiacarvalho.videoplayer",
+
+      adaptiveIcon: {
+        backgroundColor: "#FFFFFF",
+        foregroundImage: "./assets/images/mediaplayer-icon.png",
+      },
 
       intentFilters: config.android.intentFilters,
     },

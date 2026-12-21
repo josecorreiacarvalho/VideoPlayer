@@ -71,6 +71,33 @@ export async function salvarPosicao(
   );
 }
 
+export async function atualizarVideoRenomeado(
+  id: string,
+  nome: string,
+  uri?: string
+): Promise<void> {
+  const historico = await listarHistorico();
+
+  if (!historico.some((item) => item.id === id)) {
+    return;
+  }
+
+  const atualizados = historico.map((item) =>
+    item.id === id
+      ? {
+          ...item,
+          nome,
+          uri: uri ?? item.uri,
+        }
+      : item
+  );
+
+  await AsyncStorage.setItem(
+    CHAVE,
+    JSON.stringify(atualizados)
+  );
+}
+
 export async function continuarAssistindo() {
   const historico = await listarHistorico();
 

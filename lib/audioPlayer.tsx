@@ -28,6 +28,11 @@ type AudioContextType = {
   anterior: () => void;
   buscar: (segundos: number) => Promise<void>;
   parar: () => Promise<void>;
+  atualizarAudioRenomeado: (
+    id: string,
+    nome: string,
+    uri?: string
+  ) => void;
 };
 
 const AudioContext = createContext<AudioContextType | null>(
@@ -78,6 +83,43 @@ export function AudioProvider({
         showSeekForward: true,
       }
     );
+  }
+
+  function atualizarAudioRenomeado(
+    id: string,
+    nome: string,
+    uri?: string
+  ) {
+    setFila((lista) =>
+      lista.map((audio) =>
+        audio.id === id
+          ? {
+              ...audio,
+              nome,
+              uri: uri ?? audio.uri,
+            }
+          : audio
+      )
+    );
+
+    if (atual?.id === id) {
+      const atualizado: Audio = {
+        ...atual,
+        nome,
+        uri: uri ?? atual.uri,
+      };
+
+      setAtual(atualizado);
+
+      try {
+        atualizarNotificacao(atualizado);
+      } catch (erro) {
+        console.warn(
+          "Erro ao atualizar notificação:",
+          erro
+        );
+      }
+    }
   }
 
   function iniciarAudio(audio: Audio) {
@@ -232,6 +274,7 @@ export function AudioProvider({
         anterior,
         buscar,
         parar,
+        atualizarAudioRenomeado,
       }}
     >
       {children}

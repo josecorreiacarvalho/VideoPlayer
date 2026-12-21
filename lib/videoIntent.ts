@@ -17,6 +17,12 @@ type VideoIntentNative = {
 
   compartilharAudio(address: string): Promise<void>;
 
+  renomearMidia(
+    address: string,
+    novoNome: string,
+    tipo: "video" | "audio",
+  ): Promise<string>;
+
   addListener(
     eventName: "onVideoReceived",
     listener: (midia: MidiaRecebida) => void,
@@ -71,4 +77,29 @@ export async function compartilharAudio(
   }
 
   await VideoIntent.compartilharAudio(uri);
+}
+
+export async function renomearMidia(
+  uri: string,
+  novoNome: string,
+  tipo: "video" | "audio",
+): Promise<string> {
+  if (
+    !VideoIntent ||
+    typeof VideoIntent.renomearMidia !== "function"
+  ) {
+    throw new Error("Renomeação indisponível.");
+  }
+
+  const nome = novoNome.trim();
+
+  if (!nome) {
+    throw new Error("Informe o novo nome do arquivo.");
+  }
+
+  return VideoIntent.renomearMidia(
+    uri,
+    nome,
+    tipo
+  );
 }

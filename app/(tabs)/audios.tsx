@@ -10,6 +10,7 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import RenomearMidiaModal from "../../components/RenomearMidiaModal";
 import { useAudio } from "../../lib/audioPlayer";
 
 import {
@@ -34,10 +35,19 @@ export default function AudiosScreen() {
   const [favoritos, setFavoritos] = useState<string[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+  const [audioRenomear, setAudioRenomear] = useState<Audio | null>(null);
 
   const {
-    atual, tocando: audioTocando, posicao, duracao, progresso,
-    reproduzir: reproduzirAudio, alternarReproducao, anterior, proximo,
+    atual,
+    tocando: audioTocando,
+    posicao,
+    duracao,
+    progresso,
+    reproduzir: reproduzirAudio,
+    alternarReproducao,
+    anterior,
+    proximo,
+    parar,
   } = useAudio();
 
   const carregar = useCallback(async () => {
@@ -80,11 +90,28 @@ export default function AudiosScreen() {
     }
   }
 
+  function atualizarNome(novoNome: string) {
+    if (!audioRenomear) return;
+    const id = audioRenomear.id;
+    setAudios((lista) => lista.map((audio) =>
+      audio.id === id ? { ...audio, nome: novoNome } : audio,
+    ));
+    void carregar();
+  }
+
   function reproduzir(audio: Audio) {
     try {
       reproduzirAudio(audio, audios);
     } catch {
       setErro("Não foi possível reproduzir este áudio.");
+    }
+  }
+
+  async function fecharPlayer() {
+    try {
+      await parar();
+    } catch {
+      setErro("Não foi possível encerrar a reprodução.");
     }
   }
 
@@ -94,7 +121,7 @@ export default function AudiosScreen() {
         styles.container,
         {
           paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 78,
+          paddingBottom: insets.bottom + (atual ? 78 : 72),
         },
       ]}
     >
@@ -208,19 +235,32 @@ export default function AudiosScreen() {
                   </Text>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.favorite}
-                  activeOpacity={0.7}
-                  onPress={() => marcarFavorito(item.id)}
-                >
-                  <Ionicons
-                    name={favoritos.includes(item.id) ? "star" : "star-outline"}
-                    size={24}
-                    color={
-                      favoritos.includes(item.id) ? "#FBBF24" : colors.muted
-                    }
-                  />
-                </TouchableOpacity>
+                <View style={styles.actions}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    accessibilityLabel="Alternar favorito"
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      void marcarFavorito(item.id);
+                    }}
+                  >
+                    <Ionicons
+                      name={favoritos.includes(item.id) ? "star" : "star-outline"}
+                      size={22}
+                      color={favoritos.includes(item.id) ? "#FBBF24" : colors.muted}
+                    />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    accessibilityLabel="Renomear áudio"
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      setAudioRenomear(item);
+                    }}
+                  >
+                    <Ionicons name="pencil-outline" size={22} color={colors.muted} />
+                  </TouchableOpacity>
+                </View>
 
                 <Ionicons
                   name={tocando ? "pause-circle" : "play-circle"}
@@ -242,7 +282,7 @@ export default function AudiosScreen() {
 
             <View style={styles.info}>
               <Text style={styles.audioName} numberOfLines={1}>
-                {atual.nome}
+                {audios.find((audio) => audio.id === atual.id)?.nome ?? atual.nome}
               </Text>
 
               <Text style={styles.description}>
@@ -252,10 +292,7 @@ export default function AudiosScreen() {
               </Text>
             </View>
 
-            <TouchableOpacity
-              onPress={anterior}
-              style={styles.control}
-            >
+            <TouchableOpacity onPress={anterior} style={styles.control}>
               <Ionicons
                 name="play-skip-back"
                 size={21}
@@ -274,10 +311,7 @@ export default function AudiosScreen() {
               />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={proximo}
-              style={styles.control}
-            >
+            <TouchableOpacity onPress={proximo} style={styles.control}>
               <Ionicons
                 name="play-skip-forward"
                 size={21}
@@ -286,11 +320,26 @@ export default function AudiosScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progresso}%` }]} />
+          <View style={styles.progressRow}>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${progresso}%` }]} />
+            </View>
+            <TouchableOpacity
+              style={styles.closeButton}
+              accessibilityLabel="Fechar reprodutor"
+              onPress={() => void fecharPlayer()}
+            >
+              <Ionicons name="close" size={22} color={colors.muted} />
+            </TouchableOpacity>
           </View>
         </View>
       )}
+      <RenomearMidiaModal
+        midia={audioRenomear}
+        tipo="audio"
+        onFechar={() => setAudioRenomear(null)}
+        onRenomeado={atualizarNome}
+      />
     </View>
   );
 }
@@ -357,15 +406,27 @@ function criarEstilos(
 
     list: {
       flex: 1,
+      minHeight: 0,
+      overflow: "hidden",
     },
+
 
     listContent: {
       gap: 8,
-      paddingBottom: 4,
+      paddingBottom: 0,
     },
 
-    favorite: {
-      padding: 5,
+    actions: {
+      width: 34,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+    },
+    actionButton: {
+      width: 34,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
     },
 
     card: {
@@ -381,7 +442,7 @@ function criarEstilos(
       borderBottomColor: escuro ? "#020617" : "#94A3B8",
       padding: 10,
       gap: 12,
-      minHeight: 85,
+      minHeight: 92,
       elevation: 4,
     },
 
@@ -443,10 +504,11 @@ function criarEstilos(
       borderColor: colors.border,
       borderTopColor: escuro ? "#475569" : "#FFFFFF",
       borderBottomColor: escuro ? "#020617" : "#94A3B8",
-      padding: 10,
-      marginTop: 6,
-      marginBottom: 6,
-      gap: 8,
+      padding: 8,
+      flexShrink: 0,
+      marginTop: 4,
+      marginBottom: 4,
+      gap: 4,
       elevation: 5,
     },
 
@@ -457,8 +519,8 @@ function criarEstilos(
     },
 
     playerIcon: {
-      width: 46,
-      height: 46,
+      width: 42,
+      height: 42,
       borderRadius: 12,
       backgroundColor: colors.cardSecondary,
       alignItems: "center",
@@ -478,7 +540,21 @@ function criarEstilos(
       justifyContent: "center",
     },
 
+    progressRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+
+    closeButton: {
+      width: 26,
+      height: 26,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
     progressTrack: {
+      flex: 1,
       height: 4,
       borderRadius: 4,
       backgroundColor: colors.border,

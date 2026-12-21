@@ -19,20 +19,26 @@ import {
 } from "../../lib/biblioteca";
 
 import { listarFavoritos, alternarFavorito } from "../../lib/favoritos";
-
 import { fonts, useTheme } from "../../lib/theme";
+import RenomearMidiaModal from "../../components/RenomearMidiaModal";
 
 export default function VideosScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, escuro } = useTheme();
 
-  const styles = useMemo(() => criarEstilos(colors, escuro), [colors, escuro]);
+  const styles = useMemo(
+    () => criarEstilos(colors, escuro),
+    [colors, escuro],
+  );
 
   const [videos, setVideos] = useState<Video[]>([]);
   const [favoritos, setFavoritos] = useState<string[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+
+  const [videoRenomear, setVideoRenomear] =
+    useState<Video | null>(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -75,6 +81,22 @@ export default function VideosScreen() {
     }
   }
 
+  function atualizarNome(novoNome: string) {
+    if (!videoRenomear) return;
+
+    const id = videoRenomear.id;
+
+    setVideos((lista) =>
+      lista.map((video) =>
+        video.id === id
+          ? { ...video, nome: novoNome }
+          : video,
+      ),
+    );
+
+    void carregar();
+  }
+
   function abrirVideo(item: Video) {
     router.push({
       pathname: "/player",
@@ -100,20 +122,32 @@ export default function VideosScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Vídeos</Text>
 
-        <Text style={styles.subtitle}>Biblioteca do dispositivo</Text>
+        <Text style={styles.subtitle}>
+          Biblioteca do dispositivo
+        </Text>
       </View>
 
       <View style={styles.listHeader}>
         <View style={styles.quantityRow}>
-          <Ionicons name="film-outline" size={21} color={colors.primary} />
+          <Ionicons
+            name="film-outline"
+            size={21}
+            color={colors.primary}
+          />
 
           <Text style={styles.quantity}>
-            {videos.length} {videos.length === 1 ? "vídeo" : "vídeos"}
+            {videos.length}{" "}
+            {videos.length === 1 ? "vídeo" : "vídeos"}
           </Text>
         </View>
 
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
           <TouchableOpacity
             style={styles.refreshButton}
             activeOpacity={0.7}
@@ -124,7 +158,11 @@ export default function VideosScreen() {
               })
             }
           >
-            <Ionicons name="folder-outline" size={23} color={colors.primary} />
+            <Ionicons
+              name="folder-outline"
+              size={23}
+              color={colors.primary}
+            />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -132,16 +170,25 @@ export default function VideosScreen() {
             activeOpacity={0.7}
             onPress={carregar}
           >
-            <Ionicons name="refresh-outline" size={23} color={colors.primary} />
+            <Ionicons
+              name="refresh-outline"
+              size={23}
+              color={colors.primary}
+            />
           </TouchableOpacity>
         </View>
       </View>
 
       {carregando ? (
         <View style={styles.empty}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator
+            size="large"
+            color={colors.primary}
+          />
 
-          <Text style={styles.emptyText}>Carregando vídeos...</Text>
+          <Text style={styles.emptyText}>
+            Carregando vídeos...
+          </Text>
         </View>
       ) : erro ? (
         <View style={styles.empty}>
@@ -153,8 +200,13 @@ export default function VideosScreen() {
 
           <Text style={styles.emptyText}>{erro}</Text>
 
-          <TouchableOpacity style={styles.button} onPress={carregar}>
-            <Text style={styles.buttonText}>Tentar novamente</Text>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={carregar}
+          >
+            <Text style={styles.buttonText}>
+              Tentar novamente
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -166,9 +218,15 @@ export default function VideosScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="film-outline" size={48} color={colors.primary} />
+              <Ionicons
+                name="film-outline"
+                size={48}
+                color={colors.primary}
+              />
 
-              <Text style={styles.emptyText}>Nenhum vídeo encontrado</Text>
+              <Text style={styles.emptyText}>
+                Nenhum vídeo encontrado
+              </Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -188,12 +246,19 @@ export default function VideosScreen() {
                   />
 
                   <View style={styles.playBadge}>
-                    <Ionicons name="play" size={11} color="#FFFFFF" />
+                    <Ionicons
+                      name="play"
+                      size={11}
+                      color="#FFFFFF"
+                    />
                   </View>
                 </View>
 
                 <View style={styles.info}>
-                  <Text style={styles.videoName} numberOfLines={2}>
+                  <Text
+                    style={styles.videoName}
+                    numberOfLines={2}
+                  >
                     {item.nome}
                   </Text>
 
@@ -204,22 +269,59 @@ export default function VideosScreen() {
                   </Text>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.favorite}
-                  activeOpacity={0.7}
-                  onPress={() => marcarFavorito(item.id)}
-                >
-                  <Ionicons
-                    name={favorito ? "star" : "star-outline"}
-                    size={24}
-                    color={favorito ? "#FBBF24" : colors.muted}
-                  />
-                </TouchableOpacity>
+                <View style={styles.actions}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    activeOpacity={0.7}
+                    accessibilityLabel={
+                      favorito
+                        ? "Remover dos favoritos"
+                        : "Adicionar aos favoritos"
+                    }
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      void marcarFavorito(item.id);
+                    }}
+                  >
+                    <Ionicons
+                      name={
+                        favorito ? "star" : "star-outline"
+                      }
+                      size={22}
+                      color={
+                        favorito ? "#FBBF24" : colors.muted
+                      }
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Renomear vídeo"
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      setVideoRenomear(item);
+                    }}
+                  >
+                    <Ionicons
+                      name="pencil-outline"
+                      size={22}
+                      color={colors.muted}
+                    />
+                  </TouchableOpacity>
+                </View>
               </TouchableOpacity>
             );
           }}
         />
       )}
+
+      <RenomearMidiaModal
+        midia={videoRenomear}
+        tipo="video"
+        onFechar={() => setVideoRenomear(null)}
+        onRenomeado={atualizarNome}
+      />
     </View>
   );
 }
@@ -290,7 +392,7 @@ function criarEstilos(
 
     listContent: {
       gap: 8,
-      paddingBottom: 4,
+      paddingBottom: 0,
     },
 
     card: {
@@ -306,7 +408,7 @@ function criarEstilos(
       borderBottomColor: escuro ? "#020617" : "#94A3B8",
       padding: 10,
       gap: 12,
-      minHeight: 85,
+      minHeight: 92,
       elevation: 4,
       shadowColor: colors.shadow,
       shadowOffset: {
@@ -342,6 +444,7 @@ function criarEstilos(
 
     info: {
       flex: 1,
+      minWidth: 0,
       gap: 5,
     },
 
@@ -357,8 +460,18 @@ function criarEstilos(
       color: colors.muted,
     },
 
-    favorite: {
-      padding: 5,
+    actions: {
+      width: 34,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+    },
+
+    actionButton: {
+      width: 34,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
     },
 
     empty: {
