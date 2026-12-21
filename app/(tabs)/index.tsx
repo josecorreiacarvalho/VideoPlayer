@@ -5,6 +5,7 @@ import {
   Image,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,9 +25,13 @@ import {
   maisAssistidos,
 } from "../../lib/historico";
 
+import { useTheme } from "../../lib/theme";
+
 export default function InicioScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { colors, escuro } = useTheme();
+  const styles = criarEstilos(colors, escuro);
 
   const [recentes, setRecentes] = useState<Video[]>([]);
   const [continuar, setContinuar] = useState<HistoricoVideo[]>([]);
@@ -108,22 +113,23 @@ export default function InicioScreen() {
     >
       <View style={styles.header}>
         <Image
-          source={require("../../assets/images/videoplayer-logo.png")}
+          source={require("../../assets/images/mediaplayer-logo.png")}
           style={styles.logo}
           resizeMode="contain"
         />
 
-        <View>
+        <View style={{ flexShrink: 1 }}>
           <Text style={styles.title}>
-            Video<Text style={styles.blue}>Player</Text>
+            Media<Text style={styles.blue}>Player</Text>
           </Text>
 
           <Text style={styles.subtitle}>
-            Reprodutor de Vídeos
+            Reprodutor de Vídeos e Áudios
           </Text>
         </View>
       </View>
 
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>
           Continuar assistindo
@@ -139,7 +145,7 @@ export default function InicioScreen() {
               <Ionicons
                 name="play-circle-outline"
                 size={32}
-                color="#38BDF8"
+                color={colors.primary}
               />
             </View>
 
@@ -184,7 +190,7 @@ export default function InicioScreen() {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color="#CBD5E1"
+              color={colors.muted}
             />
           </TouchableOpacity>
         ) : (
@@ -192,7 +198,7 @@ export default function InicioScreen() {
             <Ionicons
               name="time-outline"
               size={30}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.description}>
@@ -217,7 +223,7 @@ export default function InicioScreen() {
               <Ionicons
                 name="film-outline"
                 size={30}
-                color="#38BDF8"
+                color={colors.primary}
               />
             </View>
 
@@ -239,7 +245,7 @@ export default function InicioScreen() {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color="#CBD5E1"
+              color={colors.muted}
             />
           </TouchableOpacity>
         ) : (
@@ -247,7 +253,7 @@ export default function InicioScreen() {
             <Ionicons
               name="film-outline"
               size={30}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.description}>
@@ -272,7 +278,7 @@ export default function InicioScreen() {
               <Ionicons
                 name="trending-up-outline"
                 size={30}
-                color="#38BDF8"
+                color={colors.primary}
               />
             </View>
 
@@ -295,7 +301,7 @@ export default function InicioScreen() {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color="#CBD5E1"
+              color={colors.muted}
             />
           </TouchableOpacity>
         ) : (
@@ -303,7 +309,7 @@ export default function InicioScreen() {
             <Ionicons
               name="trending-up-outline"
               size={30}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.description}>
@@ -322,7 +328,7 @@ export default function InicioScreen() {
           <Ionicons
             name="film-outline"
             size={24}
-            color="#38BDF8"
+            color={colors.primary}
           />
 
           <Text style={styles.statValue}>
@@ -338,7 +344,7 @@ export default function InicioScreen() {
           <Ionicons
             name="folder-outline"
             size={24}
-            color="#38BDF8"
+            color={colors.primary}
           />
 
           <Text style={styles.statValue}>
@@ -354,7 +360,7 @@ export default function InicioScreen() {
           <Ionicons
             name="save-outline"
             size={24}
-            color="#38BDF8"
+            color={colors.primary}
           />
 
           <Text style={styles.statValue}>—</Text>
@@ -362,12 +368,16 @@ export default function InicioScreen() {
           <Text style={styles.statLabel}>Ocupados</Text>
         </View>
       </View>
+      </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+function criarEstilos(colors: ReturnType<typeof useTheme>["colors"], escuro: boolean) {
+return StyleSheet.create({
+  content: { gap: 8, paddingBottom: 10 },
   container: {
+    backgroundColor: colors.background,
     flex: 1,
     paddingHorizontal: 12,
     gap: 8,
@@ -388,38 +398,44 @@ const styles = StyleSheet.create({
 
   title: {
     fontFamily: "Poppins_700Bold",
-    fontSize: 28,
-    color: "#F1F5F9",
+    fontSize: 25,
+    color: colors.text,
   },
 
   blue: {
-    color: "#38BDF8",
+    color: colors.primary,
   },
 
   subtitle: {
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   card: {
-    backgroundColor: "rgba(15, 30, 48, 0.70)",
+    backgroundColor: colors.card,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.25)",
+    borderColor: colors.border,
+    borderTopWidth: 2,
+    borderBottomWidth: 4,
+    borderTopColor: escuro ? "#475569" : "#FFFFFF",
+    borderBottomColor: escuro ? "#020617" : "#94A3B8",
+    elevation: 5,
+    shadowColor: colors.shadow,
     padding: 12,
   },
 
   cardTitle: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 16,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   sectionTitle: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 17,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   empty: {
@@ -432,7 +448,7 @@ const styles = StyleSheet.create({
   description: {
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
-    color: "#CBD5E1",
+    color: colors.muted,
     textAlign: "center",
   },
 
@@ -447,7 +463,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 52,
     borderRadius: 12,
-    backgroundColor: "rgba(56, 189, 248, 0.10)",
+    backgroundColor: colors.cardSecondary,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -460,26 +476,26 @@ const styles = StyleSheet.create({
   videoName: {
     fontFamily: "Poppins_500Medium",
     fontSize: 12,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   videoDescription: {
     fontFamily: "Poppins_400Regular",
     fontSize: 11,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   progressTrack: {
     height: 4,
     borderRadius: 4,
-    backgroundColor: "#334155",
+    backgroundColor: colors.divider,
     overflow: "hidden",
   },
 
   progressFill: {
     height: "100%",
     borderRadius: 4,
-    backgroundColor: "#38BDF8",
+    backgroundColor: colors.primary,
   },
 
   statistics: {
@@ -497,18 +513,19 @@ const styles = StyleSheet.create({
   statValue: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 19,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   statLabel: {
     fontFamily: "Poppins_400Regular",
     fontSize: 11,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   separator: {
     width: 1,
     height: 40,
-    backgroundColor: "rgba(148, 163, 184, 0.20)",
+    backgroundColor: colors.divider,
   },
 });
+}

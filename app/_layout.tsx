@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+
 import {
   useFonts,
   Poppins_400Regular,
@@ -10,27 +11,21 @@ import {
 
 import VideoIntentHandler from "../components/VideoIntentHandler";
 
-export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
+import { ThemeProvider, useTheme } from "../lib/theme";
+import { AudioProvider } from "../lib/audioPlayer";
 
-  if (!fontsLoaded) {
-    return null;
-  }
+function RootNavigator() {
+  const { colors, escuro } = useTheme();
 
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={escuro ? "light" : "dark"} />
 
       <Stack
         screenOptions={{
           headerShown: false,
           contentStyle: {
-            backgroundColor: "#101927",
+            backgroundColor: colors.background,
           },
         }}
       >
@@ -40,5 +35,24 @@ export default function RootLayout() {
 
       <VideoIntentHandler />
     </>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Poppins_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+  });
+
+  if (!fontsLoaded) return null;
+
+  return (
+    <ThemeProvider>
+      <AudioProvider>
+        <RootNavigator />
+      </AudioProvider>
+    </ThemeProvider>
   );
 }

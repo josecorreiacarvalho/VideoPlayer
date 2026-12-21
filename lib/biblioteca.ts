@@ -11,75 +11,164 @@ export type Video = {
   pastaId?: string;
 };
 
+export type Audio = {
+  id: string;
+  nome: string;
+  uri: string;
+  duracao: number;
+  criadoEm: number;
+  pastaId?: string;
+};
+
 export type Pasta = {
   id: string;
   nome: string;
   quantidade: number;
 };
 
-export async function solicitarPermissao(): Promise<boolean> {
-  const atual = await MediaLibrary.getPermissionsAsync(false, ["video"]);
+type TipoMidia = "video" | "audio";
 
-  if (atual.granted) {
-    return true;
+export async function solicitarPermissao(
+  tipo: TipoMidia = "video"
+): Promise<boolean> {
+  try {
+    const atual = await MediaLibrary.getPermissionsAsync(
+      false,
+      [tipo]
+    );
+
+    if (atual.granted) {
+      return true;
+    }
+
+    if (!atual.canAskAgain) {
+      return false;
+    }
+
+    const permissao =
+      await MediaLibrary.requestPermissionsAsync(
+        false,
+        [tipo]
+      );
+
+    return permissao.granted;
+  } catch (erro) {
+    console.warn("Erro na permissão de mídia:", erro);
+    throw erro;
   }
-
-  if (!atual.canAskAgain) {
-    return false;
-  }
-
-  const permissao = await MediaLibrary.requestPermissionsAsync(false, [
-    "video",
-  ]);
-
-  return permissao.granted;
 }
 
-export async function listarVideos(pastaId?: string): Promise<Video[]> {
+export async function listarVideos(
+  pastaId?: string
+): Promise<Video[]> {
   const videos: Video[] = [];
 
   let cursor: string | undefined;
-  let continuar = true;
 
-  while (continuar) {
-    const resultado = await MediaLibrary.getAssetsAsync({
-      first: 100,
-      after: cursor,
-      mediaType: MediaLibrary.MediaType.video,
-      sortBy: [[MediaLibrary.SortBy.creationTime, false]],
-      ...(pastaId ? { album: pastaId } : {}),
-    });
-
-    for (const item of resultado.assets) {
-      videos.push({
-        id: item.id,
-        nome: item.filename,
-        uri: item.uri,
-        duracao: item.duration,
-        largura: item.width,
-        altura: item.height,
-        criadoEm: item.creationTime,
-        pastaId: item.albumId,
+  try {
+    do {
+      const resultado = await MediaLibrary.getAssetsAsync({
+        first: 100,
+        ...(cursor ? { after: cursor } : {}),
+        mediaType: [MediaLibrary.MediaType.video],
+        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+        ...(pastaId ? { album: pastaId } : {}),
       });
-    }
 
-    continuar = resultado.hasNextPage;
-    cursor = resultado.endCursor;
+      for (const item of resultado.assets) {
+        videos.push({
+          id: item.id,
+          nome: item.filename,
+          uri: item.uri,
+          duracao: item.duration,
+          largura: item.width,
+          altura: item.height,
+          criadoEm: item.creationTime,
+          pastaId: item.albumId,
+        });
+      }
+
+      if (
+        !resultado.hasNextPage ||
+        !resultado.endCursor ||
+        resultado.endCursor === cursor
+      ) {
+        break;
+      }
+
+      cursor = resultado.endCursor;
+    } while (true);
+
+    return videos;
+  } catch (erro) {
+    console.warn("Erro ao listar vídeos:", erro);
+    throw erro;
   }
-
-  return videos;
 }
 
-export async function listarPastas(): Promise<Pasta[]> {
+export async function listarAudios(
+  pastaId?: string
+): Promise<Audio[]> {
+  const audios: Audio[] = [];
+
+  let cursor: string | undefined;
+
+  try {
+    do {
+      const resultado = await MediaLibrary.getAssetsAsync({
+        first: 100,
+        ...(cursor ? { after: cursor } : {}),
+        mediaType: [MediaLibrary.MediaType.audio],
+        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+        ...(pastaId ? { album: pastaId } : {}),
+      });
+
+      for (const item of resultado.assets) {
+        audios.push({
+          id: item.id,
+          nome: item.filename,
+          uri: item.uri,
+          duracao: item.duration,
+          criadoEm: item.creationTime,
+          pastaId: item.albumId,
+        });
+      }
+
+      if (
+        !resultado.hasNextPage ||
+        !resultado.endCursor ||
+        resultado.endCursor === cursor
+      ) {
+        break;
+      }
+
+      cursor = resultado.endCursor;
+    } while (true);
+
+    return audios;
+  } catch (erro) {
+    console.warn("Erro ao listar áudios:", erro);
+    throw erro;
+  }
+}
+
+export async function listarPastas(
+  tipo: TipoMidia = "video"
+): Promise<Pasta[]> {
   const albuns = await MediaLibrary.getAlbumsAsync();
 
   const pastas: Pasta[] = [];
+
+  const mediaType =
+    tipo === "audio"
+      ? MediaLibrary.MediaType.audio
+      : MediaLibrary.MediaType.video;
 
   for (const album of albuns) {
     const resultado = await MediaLibrary.getAssetsAsync({
       album: album.id,
       first: 1,
-      mediaType: MediaLibrary.MediaType.video,
+      mediaType: [mediaType],
     });
 
     if (resultado.totalCount > 0) {
@@ -91,10 +180,14 @@ export async function listarPastas(): Promise<Pasta[]> {
     }
   }
 
-  return pastas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  return pastas.sort((a, b) =>
+    a.nome.localeCompare(b.nome, "pt-BR")
+  );
 }
 
-export function formatarDuracao(segundos: number): string {
+export function formatarDuracao(
+  segundos: number
+): string {
   const total = Math.max(0, Math.floor(segundos));
 
   const horas = Math.floor(total / 3600);

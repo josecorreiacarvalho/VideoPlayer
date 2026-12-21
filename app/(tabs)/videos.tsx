@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -18,14 +18,16 @@ import {
   formatarDuracao,
 } from "../../lib/biblioteca";
 
-import {
-  listarFavoritos,
-  alternarFavorito,
-} from "../../lib/favoritos";
+import { listarFavoritos, alternarFavorito } from "../../lib/favoritos";
+
+import { fonts, useTheme } from "../../lib/theme";
 
 export default function VideosScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, escuro } = useTheme();
+
+  const styles = useMemo(() => criarEstilos(colors, escuro), [colors, escuro]);
 
   const [videos, setVideos] = useState<Video[]>([]);
   const [favoritos, setFavoritos] = useState<string[]>([]);
@@ -61,7 +63,7 @@ export default function VideosScreen() {
   useFocusEffect(
     useCallback(() => {
       void carregar();
-    }, [carregar])
+    }, [carregar]),
   );
 
   async function marcarFavorito(id: string) {
@@ -73,68 +75,86 @@ export default function VideosScreen() {
     }
   }
 
+  function abrirVideo(item: Video) {
+    router.push({
+      pathname: "/player",
+      params: {
+        id: item.id,
+        nome: item.nome,
+        uri: item.uri,
+        duracao: String(item.duracao),
+      },
+    });
+  }
+
   return (
     <View
       style={[
         styles.container,
         {
           paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 84,
+          paddingBottom: insets.bottom + 78,
         },
       ]}
     >
       <View style={styles.header}>
         <Text style={styles.title}>Vídeos</Text>
 
-        <Text style={styles.subtitle}>
-          Biblioteca do dispositivo
-        </Text>
+        <Text style={styles.subtitle}>Biblioteca do dispositivo</Text>
       </View>
 
       <View style={styles.listHeader}>
-        <Text style={styles.quantity}>
-          {videos.length} vídeos
-        </Text>
+        <View style={styles.quantityRow}>
+          <Ionicons name="film-outline" size={21} color={colors.primary} />
 
-        <TouchableOpacity onPress={carregar}>
-          <Ionicons
-            name="refresh-outline"
-            size={23}
-            color="#38BDF8"
-          />
-        </TouchableOpacity>
+          <Text style={styles.quantity}>
+            {videos.length} {videos.length === 1 ? "vídeo" : "vídeos"}
+          </Text>
+        </View>
+
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TouchableOpacity
+            style={styles.refreshButton}
+            activeOpacity={0.7}
+            onPress={() =>
+              router.push({
+                pathname: "/pastas",
+                params: { tipo: "video" },
+              })
+            }
+          >
+            <Ionicons name="folder-outline" size={23} color={colors.primary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.refreshButton}
+            activeOpacity={0.7}
+            onPress={carregar}
+          >
+            <Ionicons name="refresh-outline" size={23} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {carregando ? (
         <View style={styles.empty}>
-          <ActivityIndicator
-            size="large"
-            color="#38BDF8"
-          />
+          <ActivityIndicator size="large" color={colors.primary} />
 
-          <Text style={styles.description}>
-            Carregando vídeos...
-          </Text>
+          <Text style={styles.emptyText}>Carregando vídeos...</Text>
         </View>
       ) : erro ? (
         <View style={styles.empty}>
           <Ionicons
             name="alert-circle-outline"
             size={42}
-            color="#38BDF8"
+            color={colors.primary}
           />
 
-          <Text style={styles.description}>
-            {erro}
-          </Text>
+          <Text style={styles.emptyText}>{erro}</Text>
 
-          <TouchableOpacity
-            style={styles.button}
-            onPress={carregar}
-          >
-            <Text style={styles.buttonText}>
-              Tentar novamente
-            </Text>
+          <TouchableOpacity style={styles.button} onPress={carregar}>
+            <Text style={styles.buttonText}>Tentar novamente</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -146,187 +166,226 @@ export default function VideosScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons
-                name="film-outline"
-                size={48}
-                color="#38BDF8"
-              />
+              <Ionicons name="film-outline" size={48} color={colors.primary} />
 
-              <Text style={styles.description}>
-                Nenhum vídeo encontrado
-              </Text>
+              <Text style={styles.emptyText}>Nenhum vídeo encontrado</Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.8}
-              onPress={() =>
-                router.push({
-                  pathname: "/player",
-                  params: {
-                    id: item.id,
-                    nome: item.nome,
-                    uri: item.uri,
-                    duracao: String(item.duracao),
-                  },
-                })
-              }
-            >
-              <View style={styles.thumbnail}>
-                <Ionicons
-                  name="film-outline"
-                  size={32}
-                  color="#38BDF8"
-                />
-              </View>
+          renderItem={({ item }) => {
+            const favorito = favoritos.includes(item.id);
 
-              <View style={styles.info}>
-                <Text
-                  style={styles.videoName}
-                  numberOfLines={2}
-                >
-                  {item.nome}
-                </Text>
-
-                <Text style={styles.description}>
-                  {formatarDuracao(item.duracao)}
-                  {"  •  "}
-                  {item.largura} × {item.altura}
-                </Text>
-              </View>
-
+            return (
               <TouchableOpacity
-                style={styles.favorite}
-                onPress={() => marcarFavorito(item.id)}
+                style={styles.card}
+                activeOpacity={0.8}
+                onPress={() => abrirVideo(item)}
               >
-                <Ionicons
-                  name={
-                    favoritos.includes(item.id)
-                      ? "star"
-                      : "star-outline"
-                  }
-                  size={24}
-                  color={
-                    favoritos.includes(item.id)
-                      ? "#FBBF24"
-                      : "#CBD5E1"
-                  }
-                />
+                <View style={styles.thumbnail}>
+                  <Ionicons
+                    name="film-outline"
+                    size={32}
+                    color={colors.primary}
+                  />
+
+                  <View style={styles.playBadge}>
+                    <Ionicons name="play" size={11} color="#FFFFFF" />
+                  </View>
+                </View>
+
+                <View style={styles.info}>
+                  <Text style={styles.videoName} numberOfLines={2}>
+                    {item.nome}
+                  </Text>
+
+                  <Text style={styles.description}>
+                    {formatarDuracao(item.duracao)}
+                    {"  •  "}
+                    {item.largura} × {item.altura}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.favorite}
+                  activeOpacity={0.7}
+                  onPress={() => marcarFavorito(item.id)}
+                >
+                  <Ionicons
+                    name={favorito ? "star" : "star-outline"}
+                    size={24}
+                    color={favorito ? "#FBBF24" : colors.muted}
+                  />
+                </TouchableOpacity>
               </TouchableOpacity>
-            </TouchableOpacity>
-          )}
+            );
+          }}
         />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 12,
-  },
+function criarEstilos(
+  colors: ReturnType<typeof useTheme>["colors"],
+  escuro: boolean,
+) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      paddingHorizontal: 12,
+      backgroundColor: colors.background,
+    },
 
-  header: {
-    alignItems: "center",
-    marginBottom: 18,
-  },
+    header: {
+      alignItems: "center",
+      marginBottom: 6,
+    },
 
-  title: {
-    fontFamily: "Poppins_700Bold",
-    fontSize: 28,
-    color: "#F1F5F9",
-  },
+    title: {
+      fontFamily: fonts.bold,
+      fontSize: 28,
+      color: colors.text,
+    },
 
-  subtitle: {
-    fontFamily: "Poppins_400Regular",
-    fontSize: 12,
-    color: "#CBD5E1",
-  },
+    subtitle: {
+      fontFamily: fonts.regular,
+      fontSize: 12,
+      color: colors.muted,
+    },
 
-  listHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginVertical: 12,
-  },
+    listHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 8,
+      marginBottom: 10,
+      paddingHorizontal: 4,
+    },
 
-  quantity: {
-    fontFamily: "Poppins_600SemiBold",
-    fontSize: 14,
-    color: "#F1F5F9",
-  },
+    quantityRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
 
-  list: {
-    flex: 1,
-  },
+    quantity: {
+      fontFamily: fonts.semibold,
+      fontSize: 14,
+      color: colors.text,
+    },
 
-  listContent: {
-    gap: 8,
-    paddingBottom: 4,
-  },
+    refreshButton: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      backgroundColor: colors.cardSecondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(15, 30, 48, 0.70)",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.25)",
-    padding: 10,
-    gap: 12,
-    minHeight: 85,
-  },
+    list: {
+      flex: 1,
+    },
 
-  thumbnail: {
-    width: 88,
-    height: 62,
-    borderRadius: 12,
-    backgroundColor: "rgba(56, 189, 248, 0.10)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    listContent: {
+      gap: 8,
+      paddingBottom: 4,
+    },
 
-  info: {
-    flex: 1,
-    gap: 5,
-  },
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderTopWidth: 2,
+      borderBottomWidth: 4,
+      borderColor: colors.border,
+      borderTopColor: escuro ? "#475569" : "#FFFFFF",
+      borderBottomColor: escuro ? "#020617" : "#94A3B8",
+      padding: 10,
+      gap: 12,
+      minHeight: 85,
+      elevation: 4,
+      shadowColor: colors.shadow,
+      shadowOffset: {
+        width: 0,
+        height: 3,
+      },
+      shadowOpacity: 0.25,
+      shadowRadius: 4,
+    },
 
-  videoName: {
-    fontFamily: "Poppins_500Medium",
-    fontSize: 13,
-    color: "#F1F5F9",
-  },
+    thumbnail: {
+      width: 88,
+      height: 62,
+      borderRadius: 12,
+      backgroundColor: colors.cardSecondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  description: {
-    fontFamily: "Poppins_400Regular",
-    fontSize: 11,
-    color: "#CBD5E1",
-    textAlign: "center",
-  },
+    playBadge: {
+      position: "absolute",
+      bottom: 4,
+      right: 4,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  favorite: {
-    padding: 5,
-  },
+    info: {
+      flex: 1,
+      gap: 5,
+    },
 
-  empty: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 40,
-    gap: 12,
-  },
+    videoName: {
+      fontFamily: fonts.medium,
+      fontSize: 13,
+      color: colors.text,
+    },
 
-  button: {
-    backgroundColor: "#1685ED",
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 14,
-  },
+    description: {
+      fontFamily: fonts.regular,
+      fontSize: 11,
+      color: colors.muted,
+    },
 
-  buttonText: {
-    fontFamily: "Poppins_500Medium",
-    fontSize: 13,
-    color: "#FFFFFF",
-  },
-});
+    favorite: {
+      padding: 5,
+    },
+
+    empty: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 40,
+      gap: 12,
+    },
+
+    emptyText: {
+      fontFamily: fonts.regular,
+      fontSize: 12,
+      color: colors.muted,
+      textAlign: "center",
+    },
+
+    button: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 14,
+    },
+
+    buttonText: {
+      fontFamily: fonts.medium,
+      fontSize: 13,
+      color: "#FFFFFF",
+    },
+  });
+}

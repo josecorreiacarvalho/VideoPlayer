@@ -12,10 +12,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 
+import { useTheme, type Tema } from "../../lib/theme";
+
 import { limparHistorico } from "../../lib/historico";
 
 export default function AjustesScreen() {
   const insets = useSafeAreaInsets();
+  const { colors, escuro, tema, alterarTema } = useTheme();
+  const styles = criarEstilos(colors, escuro);
+  const opcoes: { valor: Tema; titulo: string; icone: "sunny-outline" | "moon-outline" | "phone-portrait-outline" }[] = [
+    { valor: "claro", titulo: "Claro", icone: "sunny-outline" },
+    { valor: "escuro", titulo: "Escuro", icone: "moon-outline" },
+    { valor: "sistema", titulo: "Sistema", icone: "phone-portrait-outline" },
+  ];
 
   const [confirmar, setConfirmar] = useState(false);
   const [mensagem, setMensagem] = useState("");
@@ -39,7 +48,7 @@ export default function AjustesScreen() {
         styles.container,
         {
           paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 84,
+          paddingBottom: insets.bottom + 78,
         },
       ]}
     >
@@ -51,26 +60,26 @@ export default function AjustesScreen() {
         </Text>
       </View>
 
-      <ScrollView
+      <ScrollView 
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
         <View style={styles.card}>
           <View style={styles.appInfo}>
             <Image
-              source={require("../../assets/images/videoplayer-logo.png")}
+              source={require("../../assets/images/mediaplayer-logo.png")}
               style={styles.logo}
               resizeMode="contain"
             />
 
             <View style={styles.info}>
               <Text style={styles.appName}>
-                Video
+                Media
                 <Text style={styles.blue}>Player</Text>
               </Text>
 
               <Text style={styles.description}>
-                Reprodutor de vídeos
+                Reprodutor de vídeos e áudios
               </Text>
 
               <Text style={styles.version}>
@@ -82,10 +91,36 @@ export default function AjustesScreen() {
 
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
+            <Ionicons name="color-palette-outline" size={25} color={colors.primary} />
+            <Text style={styles.sectionTitle}>Aparência</Text>
+          </View>
+          <Text style={styles.description}>Escolha o tema do aplicativo.</Text>
+          <View style={styles.temas}>
+            {opcoes.map((opcao) => {
+              const ativo = tema === opcao.valor;
+              return (
+                <TouchableOpacity
+                  key={opcao.valor}
+                  style={[styles.temaButton, ativo && styles.temaAtivo]}
+                  activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: ativo }}
+                  onPress={() => void alterarTema(opcao.valor)}
+                >
+                  <Ionicons name={opcao.icone} size={24} color={ativo ? "#FFFFFF" : colors.primary} />
+                  <Text style={[styles.temaTexto, ativo && styles.temaTextoAtivo]}>{opcao.titulo}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.sectionHeader}>
             <Ionicons
               name="time-outline"
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.sectionTitle}>
@@ -101,7 +136,7 @@ export default function AjustesScreen() {
             <Ionicons
               name="trash-outline"
               size={24}
-              color="#F87171"
+              color={colors.danger}
             />
 
             <View style={styles.info}>
@@ -117,7 +152,7 @@ export default function AjustesScreen() {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color="#CBD5E1"
+              color={colors.muted}
             />
           </TouchableOpacity>
         </View>
@@ -127,7 +162,7 @@ export default function AjustesScreen() {
             <Ionicons
               name="shield-checkmark-outline"
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.sectionTitle}>
@@ -136,8 +171,8 @@ export default function AjustesScreen() {
           </View>
 
           <Text style={styles.description}>
-            Seus vídeos permanecem armazenados no
-            dispositivo. O VideoPlayer não precisa
+            Seus vídeos e áudios permanecem armazenados no
+            dispositivo. O MediaPlayer não precisa
             enviar seus arquivos para a internet.
           </Text>
         </View>
@@ -147,7 +182,7 @@ export default function AjustesScreen() {
             <Ionicons
               name="code-slash-outline"
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
             />
 
             <Text style={styles.sectionTitle}>
@@ -167,7 +202,7 @@ export default function AjustesScreen() {
 
               <Image
                 source={require("../../assets/images/rubrica-dark.png")}
-                style={styles.signature}
+                style={[styles.signature, { tintColor: colors.text }]}
                 resizeMode="contain"
               />
             </View>
@@ -199,7 +234,7 @@ export default function AjustesScreen() {
                   : "information-circle-outline"
               }
               size={38}
-              color={confirmar ? "#F87171" : "#38BDF8"}
+              color={confirmar ? colors.danger : colors.primary}
             />
 
             <Text style={styles.modalTitle}>
@@ -251,27 +286,29 @@ export default function AjustesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function criarEstilos(colors: ReturnType<typeof useTheme>["colors"], escuro: boolean) {
+  return StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 12,
+    backgroundColor: colors.background,
   },
 
   header: {
     alignItems: "center",
-    marginBottom: 18,
+    marginBottom: 4,
   },
 
   title: {
     fontFamily: "Poppins_700Bold",
     fontSize: 28,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   subtitle: {
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   content: {
@@ -280,14 +317,46 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: "rgba(15, 30, 48, 0.70)",
+    backgroundColor: colors.card,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.25)",
-    padding: 14,
-    gap: 12,
+    borderColor: colors.border,
+    borderTopWidth: 2,
+    borderBottomWidth: 4,
+    borderTopColor: escuro ? "#475569" : "#FFFFFF",
+    borderBottomColor: escuro ? "#020617" : "#94A3B8",
+    elevation: 4,
+    padding: 10,
+    gap: 0,
   },
 
+  temas: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  temaButton: {
+    flex: 1,
+    minHeight: 64,
+    borderRadius: 14,
+    backgroundColor: colors.cardSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  temaAtivo: {
+    backgroundColor: "#0756C9",
+    borderColor: "#0756C9",
+  },
+  temaTexto: {
+    fontFamily: "Poppins_500Medium",
+    fontSize: 12,
+    color: colors.text,
+  },
+  temaTextoAtivo: {
+    color: "#FFFFFF",
+  },
   appInfo: {
     flexDirection: "row",
     alignItems: "center",
@@ -307,24 +376,24 @@ const styles = StyleSheet.create({
   appName: {
     fontFamily: "Poppins_700Bold",
     fontSize: 24,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   blue: {
-    color: "#38BDF8",
+    color: colors.primary,
   },
 
   description: {
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
-    color: "#CBD5E1",
+    color: colors.muted,
     lineHeight: 19,
   },
 
   version: {
     fontFamily: "Poppins_500Medium",
     fontSize: 12,
-    color: "#38BDF8",
+    color: colors.primary,
   },
 
   sectionHeader: {
@@ -336,7 +405,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 15,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   option: {
@@ -349,7 +418,7 @@ const styles = StyleSheet.create({
   optionTitle: {
     fontFamily: "Poppins_500Medium",
     fontSize: 13,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   signatureArea: {
@@ -360,7 +429,7 @@ const styles = StyleSheet.create({
   developerName: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 13,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   signature: {
@@ -376,10 +445,10 @@ developer: {
 },
 
 photo: {
-  width: 130,
-  height: 130,
+  width: 110,
+  height: 110,
   borderRadius: 12,
-  transform: [{ translateY: -18 }],
+  transform: [{ translateY: - 13 }],
 },
 
   overlay: {
@@ -390,10 +459,10 @@ photo: {
   },
 
   modal: {
-    backgroundColor: "#17283D",
+    backgroundColor: colors.card,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.30)",
+    borderColor: colors.border,
     padding: 22,
     alignItems: "center",
     gap: 14,
@@ -402,13 +471,13 @@ photo: {
   modalTitle: {
     fontFamily: "Poppins_600SemiBold",
     fontSize: 18,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   modalText: {
     fontFamily: "Poppins_400Regular",
     fontSize: 13,
-    color: "#CBD5E1",
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 21,
   },
@@ -438,7 +507,7 @@ photo: {
 
   okButton: {
     flex: 1,
-    backgroundColor: "#1685ED",
+    backgroundColor: "#0756C9",
     borderRadius: 14,
     padding: 12,
     alignItems: "center",
@@ -450,3 +519,4 @@ photo: {
     color: "#FFFFFF",
   },
 });
+}

@@ -1,28 +1,36 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 
-export type VideoRecebido = {
+export type MidiaRecebida = {
   id: string;
   nome: string;
   uri: string;
   duracao: string;
+  tipo?: "video" | "audio";
 };
 
+export type VideoRecebido = MidiaRecebida;
+
 type VideoIntentNative = {
-  getInitialVideo(): Promise<VideoRecebido | null>;
+  getInitialVideo(): Promise<MidiaRecebida | null>;
+
   compartilharVideo(address: string): Promise<void>;
+
+  compartilharAudio(address: string): Promise<void>;
 
   addListener(
     eventName: "onVideoReceived",
-    listener: (video: VideoRecebido) => void,
+    listener: (midia: MidiaRecebida) => void,
   ): {
     remove(): void;
   };
 };
 
 const VideoIntent =
-  requireOptionalNativeModule<VideoIntentNative>("VideoIntent");
+  requireOptionalNativeModule<VideoIntentNative>(
+    "VideoIntent"
+  );
 
-export async function obterVideoInicial(): Promise<VideoRecebido | null> {
+export async function obterVideoInicial(): Promise<MidiaRecebida | null> {
   if (!VideoIntent) {
     return null;
   }
@@ -31,21 +39,36 @@ export async function obterVideoInicial(): Promise<VideoRecebido | null> {
 }
 
 export function observarVideosRecebidos(
-  listener: (video: VideoRecebido) => void,
+  listener: (midia: MidiaRecebida) => void,
 ) {
   if (!VideoIntent) {
     return () => {};
   }
 
-  const subscription = VideoIntent.addListener("onVideoReceived", listener);
+  const subscription = VideoIntent.addListener(
+    "onVideoReceived",
+    listener
+  );
 
   return () => subscription.remove();
 }
 
-export async function compartilharVideo(uri: string): Promise<void> {
+export async function compartilharVideo(
+  uri: string
+): Promise<void> {
   if (!VideoIntent) {
     throw new Error("Compartilhamento indisponível.");
   }
 
   await VideoIntent.compartilharVideo(uri);
+}
+
+export async function compartilharAudio(
+  uri: string
+): Promise<void> {
+  if (!VideoIntent) {
+    throw new Error("Compartilhamento indisponível.");
+  }
+
+  await VideoIntent.compartilharAudio(uri);
 }

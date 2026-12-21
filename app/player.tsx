@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -25,10 +25,20 @@ import {
 
 import { compartilharVideo } from "../lib/videoIntent";
 import { Modal } from "react-native";
+import { fonts, useTheme } from "../lib/theme";
+import { useAudio } from "../lib/audioPlayer";
 
 export default function PlayerScreen() {
   const router = useRouter();
+  const { pausar } = useAudio();
+  const pausarAudioRef = useRef(pausar);
+
+  useEffect(() => {
+    pausarAudioRef.current = pausar;
+  }, [pausar]);
   const insets = useSafeAreaInsets();
+  const { colors, escuro } = useTheme();
+  const styles = useMemo(() => criarEstilos(colors, escuro), [colors, escuro]);
 
   const params = useLocalSearchParams<{
     id: string;
@@ -62,6 +72,7 @@ export default function PlayerScreen() {
   });
 
   useEffect(() => {
+    pausarAudioRef.current();
     let ativo = true;
     let iniciado = false;
     let ultimaPosicao = 0;
@@ -158,6 +169,7 @@ export default function PlayerScreen() {
     if (player.playing) {
       player.pause();
     } else {
+      pausarAudioRef.current();
       player.play();
     }
   }
@@ -234,17 +246,17 @@ export default function PlayerScreen() {
           paddingBottom: emTelaCheia ? 0 : insets.bottom + 12,
           paddingHorizontal: emTelaCheia ? 0 : 12,
           gap: emTelaCheia ? 0 : 12,
-          backgroundColor: emTelaCheia ? "#000000" : "#080F1C",
+          backgroundColor: emTelaCheia ? "#000000" : colors.background,
         },
       ]}
     >
-      <StatusBar hidden={emTelaCheia} />
+      <StatusBar hidden={emTelaCheia} barStyle={escuro || emTelaCheia ? "light-content" : "dark-content"} />
       <View style={[styles.header, emTelaCheia && { display: "none" }]}>
         <TouchableOpacity style={styles.iconButton} onPress={voltar}>
-          <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={26} color={colors.primary} />
         </TouchableOpacity>
 
-        <Text style={styles.title}>VideoPlayer</Text>
+        <Text style={styles.title}>MediaPlayer</Text>
 
         <View style={styles.headerActions}>
           <TouchableOpacity
@@ -252,14 +264,14 @@ export default function PlayerScreen() {
             onPress={compartilhar}
             accessibilityLabel="Compartilhar vídeo"
           >
-            <Ionicons name="share-social-outline" size={25} color="#FFFFFF" />
+            <Ionicons name="share-social-outline" size={25} color={colors.primary} />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.iconButton} onPress={marcarFavorito}>
             <Ionicons
               name={favorito ? "star" : "star-outline"}
               size={26}
-              color={favorito ? "#FBBF24" : "#FFFFFF"}
+              color={favorito ? "#FBBF24" : colors.primary}
             />
           </TouchableOpacity>
         </View>
@@ -325,7 +337,7 @@ export default function PlayerScreen() {
             style={styles.seekButton}
             onPress={() => avancar(-5)}
           >
-            <Ionicons name="play-back-outline" size={32} color="#F1F5F9" />
+            <Ionicons name="play-back-outline" size={32} color={emTelaCheia ? "#FFFFFF" : colors.primary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -335,7 +347,7 @@ export default function PlayerScreen() {
             <Ionicons
               name={isPlaying ? "pause" : "play"}
               size={26}
-              color="#FFFFFF"
+              color={emTelaCheia ? "#FFFFFF" : colors.primary}
             />
           </TouchableOpacity>
 
@@ -343,7 +355,7 @@ export default function PlayerScreen() {
             style={styles.seekButton}
             onPress={() => avancar(5)}
           >
-            <Ionicons name="play-forward-outline" size={32} color="#F1F5F9" />
+            <Ionicons name="play-forward-outline" size={32} color={emTelaCheia ? "#FFFFFF" : colors.primary} />
           </TouchableOpacity>
         {emTelaCheia && (
           <TouchableOpacity style={styles.playButton} onPress={() => setEmTelaCheia(false)} accessibilityLabel="Sair da tela cheia">
@@ -357,7 +369,7 @@ export default function PlayerScreen() {
             <Ionicons
               name="speedometer-outline"
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
               style={{ transform: [{ translateY: 5 }] }}
             />
 
@@ -368,7 +380,7 @@ export default function PlayerScreen() {
             <Ionicons
               name="browsers-outline"
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
               style={{ transform: [{ translateY: 5 }] }}
             />
 
@@ -379,7 +391,7 @@ export default function PlayerScreen() {
             <Ionicons
               name={emTelaCheia ? "contract-outline" : "expand-outline"}
               size={25}
-              color="#38BDF8"
+              color={colors.primary}
               style={{ transform: [{ translateY: 5 }] }}
             />
 
@@ -396,9 +408,9 @@ export default function PlayerScreen() {
       >
         <View style={styles.alertOverlay}>
           <View style={styles.alertCard}>
-            <Ionicons name="alert-circle-outline" size={42} color="#38BDF8" />
+            <Ionicons name="alert-circle-outline" size={42} color={colors.primary} />
 
-            <Text style={styles.alertTitle}>VideoPlayer</Text>
+            <Text style={styles.alertTitle}>MediaPlayer</Text>
 
             <Text style={styles.alertMessage}>{aviso}</Text>
 
@@ -415,10 +427,11 @@ export default function PlayerScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function criarEstilos(colors: ReturnType<typeof useTheme>["colors"], escuro: boolean) {
+  return StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#080F1C",
+    backgroundColor: colors.background,
     paddingHorizontal: 12,
     gap: 12,
   },
@@ -431,9 +444,9 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontFamily: "Poppins_600SemiBold",
+    fontFamily: fonts.semibold,
     fontSize: 19,
-    color: "#F1F5F9",
+    color: colors.text,
   },
 
   iconButton: {
@@ -445,6 +458,10 @@ const styles = StyleSheet.create({
 
   fullscreenControls: {
     backgroundColor: "transparent",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.15)",
+    borderBottomColor: "rgba(255,255,255,0.15)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.15)",
     borderRadius: 22,
@@ -482,10 +499,14 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: "rgba(15, 30, 48, 0.85)",
+    backgroundColor: colors.card,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.25)",
+    borderTopWidth: 2,
+    borderBottomWidth: 4,
+    borderTopColor: escuro ? "#475569" : "#FFFFFF",
+    borderBottomColor: escuro ? "#020617" : "#94A3B8",
+    borderColor: colors.border,
     padding: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -493,9 +514,9 @@ const styles = StyleSheet.create({
   },
 
   videoName: {
-    fontFamily: "Poppins_600SemiBold",
+    fontFamily: fonts.semibold,
     fontSize: 14,
-    color: "#F1F5F9",
+    color: colors.text,
     textAlign: "center",
   },
 
@@ -506,14 +527,14 @@ const styles = StyleSheet.create({
 
   progressTrack: {
     height: 6,
-    backgroundColor: "#334155",
+    backgroundColor: colors.border,
     borderRadius: 8,
     overflow: "hidden",
   },
 
   progressFill: {
     height: "100%",
-    backgroundColor: "#38BDF8",
+    backgroundColor: colors.primary,
     borderRadius: 8,
   },
 
@@ -523,9 +544,9 @@ const styles = StyleSheet.create({
   },
 
   time: {
-    fontFamily: "Poppins_400Regular",
+    fontFamily: fonts.regular,
     fontSize: 12,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   controls: {
@@ -548,30 +569,30 @@ const styles = StyleSheet.create({
   alertCard: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: "rgba(20, 36, 56, 0.95)",
+    backgroundColor: colors.card,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.35)",
+    borderColor: colors.border,
     padding: 24,
     alignItems: "center",
     gap: 14,
   },
 
   alertTitle: {
-    fontFamily: "Poppins_600SemiBold",
+    fontFamily: fonts.semibold,
     fontSize: 20,
-    color: "#FFFFFF",
+    color: colors.text,
   },
 
   alertMessage: {
-    fontFamily: "Poppins_400Regular",
+    fontFamily: fonts.regular,
     fontSize: 14,
-    color: "#CBD5E1",
+    color: colors.muted,
     textAlign: "center",
   },
 
   alertButton: {
-    backgroundColor: "#1685ED",
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingVertical: 12,
     width: "100%",
@@ -580,7 +601,7 @@ const styles = StyleSheet.create({
   },
 
   alertButtonText: {
-    fontFamily: "Poppins_600SemiBold",
+    fontFamily: fonts.semibold,
     fontSize: 15,
     color: "#FFFFFF",
   },
@@ -600,16 +621,16 @@ const styles = StyleSheet.create({
   },
 
   controlText: {
-    fontFamily: "Poppins_500Medium",
+    fontFamily: fonts.medium,
     fontSize: 11,
-    color: "#CBD5E1",
+    color: colors.muted,
   },
 
   tools: {
     flexDirection: "row",
     justifyContent: "space-around",
     borderTopWidth: 1,
-    borderTopColor: "rgba(148,163,184,0.20)",
+    borderTopColor: colors.divider,
     paddingTop: 6,
   },
 
@@ -623,3 +644,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 });
+}
