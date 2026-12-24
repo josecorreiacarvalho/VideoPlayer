@@ -1,8 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  useRouter,
-  useRootNavigationState,
-} from "expo-router";
+import { useRouter, useRootNavigationState } from "expo-router";
 
 import {
   obterVideoInicial,
@@ -78,16 +75,15 @@ export default function VideoIntentHandler() {
       router.replace({
         pathname: "/player",
         params: {
-          id: midia.id,
+          id: encodeURIComponent(midia.id),
           nome: midia.nome,
-          uri: midia.uri,
+          uri: encodeURIComponent(midia.uri),
           duracao: midia.duracao,
         },
       });
     }
 
-    const remover =
-      observarVideosRecebidos(abrirMidia);
+    const remover = observarVideosRecebidos(abrirMidia);
 
     obterVideoInicial()
       .then((midia) => {
