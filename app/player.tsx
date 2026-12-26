@@ -5,7 +5,10 @@ import {
   StyleSheet,
   TouchableOpacity,
   BackHandler,
+  Modal,
+  ScrollView,
   StatusBar,
+  useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,9 +27,31 @@ import {
 } from "../lib/historico";
 
 import { compartilharVideo } from "../lib/videoIntent";
-import { Modal } from "react-native";
 import { fonts, useTheme } from "../lib/theme";
 import { useAudio } from "../lib/audioPlayer";
+
+const OPCOES_PROPORCAO = [
+  { valor: "contain", titulo: "Ajustar", descricao: "Exibir o vídeo inteiro" },
+  { valor: "cover", titulo: "Preencher", descricao: "Ocupar a tela mantendo a proporção" },
+  { valor: "fill", titulo: "Esticar", descricao: "Ocupar a tela sem manter a proporção" },
+] as const;
+
+type Proporcao = (typeof OPCOES_PROPORCAO)[number]["valor"];
+type FaixaLegenda = ReturnType<typeof useVideoPlayer>["availableSubtitleTracks"][number];
+
+function mesmaLegenda(a: FaixaLegenda | null, b: FaixaLegenda) {
+  if (!a) return false;
+  if (a.id && b.id) return a.id === b.id;
+  return a.language === b.language && a.name === b.name && a.label === b.label;
+}
+
+function restaurarEndereco(valor: string) {
+  if (/^(content|file)%3A/i.test(valor)) {
+    return decodeURIComponent(valor);
+  }
+
+  return valor;
+}
 
 export default function PlayerScreen() {
   const router = useRouter();
@@ -37,6 +62,7 @@ export default function PlayerScreen() {
     pausarAudioRef.current = pausar;
   }, [pausar]);
   const insets = useSafeAreaInsets();
+  const { height: alturaTela } = useWindowDimensions();
   const { colors, escuro } = useTheme();
   const styles = useMemo(() => criarEstilos(colors, escuro), [colors, escuro]);
 
@@ -47,14 +73,6 @@ export default function PlayerScreen() {
     duracao: string;
   }>();
 
-  function restaurarEndereco(valor: string) {
-    if (/^(content|file)%3A/i.test(valor)) {
-      return decodeURIComponent(valor);
-    }
-
-    return valor;
-  }
-
   const uri = restaurarEndereco(params.uri || "");
   const id = restaurarEndereco(params.id || uri);
   const nome = params.nome || "Vídeo";
@@ -62,10 +80,20 @@ export default function PlayerScreen() {
 
   const videoRef = useRef<VideoView>(null);
   const barraRef = useRef(0);
+  const ultimaPosicaoRef = useRef(0);
 
   const [emTelaCheia, setEmTelaCheia] = useState(false);
+  const [controlesVisiveis, setControlesVisiveis] = useState(true);
+  const [interacao, setInteracao] = useState(0);
+  const [tempoArraste, setTempoArraste] = useState<number | null>(null);
+  const arrastando = tempoArraste !== null;
   const [favorito, setFavorito] = useState(false);
   const [velocidade, setVelocidade] = useState(1);
+  const [proporcao, setProporcao] = useState<Proporcao>("contain");
+  const [menuProporcao, setMenuProporcao] = useState(false);
+  const [menuLegendas, setMenuLegendas] = useState(false);
+  const [faixasLegenda, setFaixasLegenda] = useState<FaixaLegenda[]>([]);
+  const [legendaAtiva, setLegendaAtiva] = useState<FaixaLegenda | null>(null);
   const [posicao, setPosicao] = useState(0);
   const [total, setTotal] = useState(duracao);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -80,10 +108,61 @@ export default function PlayerScreen() {
   });
 
   useEffect(() => {
+    function atualizarLegendas() {
+      setFaixasLegenda([...(player.availableSubtitleTracks ?? [])]);
+      setLegendaAtiva(player.subtitleTrack ?? null);
+    }
+
+    const faixas = player.addListener(
+      "availableSubtitleTracksChange",
+      atualizarLegendas,
+    );
+    const carregamento = player.addListener("sourceLoad", ({ availableSubtitleTracks }) => {
+      setFaixasLegenda(availableSubtitleTracks);
+      setLegendaAtiva(player.subtitleTrack ?? null);
+    });
+    const selecao = player.addListener("subtitleTrackChange", ({ subtitleTrack }) => {
+      setLegendaAtiva(subtitleTrack);
+    });
+
+    setMenuLegendas(false);
+    atualizarLegendas();
+
+    return () => {
+      faixas.remove();
+      carregamento.remove();
+      selecao.remove();
+    };
+  }, [player]);
+
+  function escolherLegenda(faixa: FaixaLegenda | null) {
+    try {
+      player.subtitleTrack = faixa;
+      setLegendaAtiva(faixa);
+      setMenuLegendas(false);
+    } catch {
+      setMenuLegendas(false);
+      setAviso("Não foi possível alterar a legenda.");
+    }
+  }
+
+  useEffect(() => {
+    setControlesVisiveis(true);
+
+    if (!emTelaCheia || !isPlaying || arrastando || menuProporcao || menuLegendas) return;
+
+    const timer = setTimeout(() => {
+      setControlesVisiveis(false);
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [emTelaCheia, isPlaying, interacao, arrastando, menuProporcao, menuLegendas]);
+
+  useEffect(() => {
     pausarAudioRef.current();
     let ativo = true;
     let iniciado = false;
-    let ultimaPosicao = 0;
+    ultimaPosicaoRef.current = 0;
 
     async function iniciar() {
       if (iniciado || !uri || !ativo) return;
@@ -104,7 +183,7 @@ export default function PlayerScreen() {
 
         player.currentTime = inicio;
 
-        ultimaPosicao = inicio;
+        ultimaPosicaoRef.current = inicio;
 
         setPosicao(inicio);
         setTotal(tempoTotal);
@@ -138,14 +217,14 @@ export default function PlayerScreen() {
     });
 
     const tempo = player.addListener("timeUpdate", ({ currentTime }) => {
-      ultimaPosicao = currentTime;
+      ultimaPosicaoRef.current = currentTime;
       setPosicao(currentTime);
       setTotal(player.duration || duracao);
     });
 
     const intervalo = setInterval(() => {
       if (iniciado && id) {
-        void salvarPosicao(id, ultimaPosicao).catch(() => {});
+        void salvarPosicao(id, ultimaPosicaoRef.current).catch(() => {});
       }
     }, 5000);
 
@@ -162,7 +241,7 @@ export default function PlayerScreen() {
       clearInterval(intervalo);
 
       if (iniciado && id) {
-        void salvarPosicao(id, ultimaPosicao).catch(() => {});
+        void salvarPosicao(id, ultimaPosicaoRef.current).catch(() => {});
       }
     };
   }, [player, id, nome, uri, duracao]);
@@ -226,13 +305,10 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     if (!emTelaCheia) return;
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        setEmTelaCheia(false);
-        return true;
-      },
-    );
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setEmTelaCheia(false);
+      return true;
+    });
     return () => subscription.remove();
   }, [emTelaCheia]);
 
@@ -249,8 +325,29 @@ export default function PlayerScreen() {
     }
   }
 
+  function tempoNaBarra(x: number) {
+    if (barraRef.current <= 0 || total <= 0) return null;
+    return Math.max(0, Math.min(1, x / barraRef.current)) * total;
+  }
+
+  function finalizarArraste(x: number) {
+    const tempo = tempoNaBarra(x);
+
+    try {
+      if (tempo !== null && player.status === "readyToPlay") {
+        player.currentTime = tempo;
+        ultimaPosicaoRef.current = tempo;
+        setPosicao(tempo);
+      }
+    } finally {
+      setTempoArraste(null);
+    }
+  }
+
+  const posicaoExibida = tempoArraste ?? posicao;
   const progresso =
-    total > 0 ? Math.min(100, Math.max(0, (posicao / total) * 100)) : 0;
+    total > 0 ? Math.min(100, Math.max(0, (posicaoExibida / total) * 100)) : 0;
+  const progressoPercentual = `${progresso}%` as `${number}%`;
 
   return (
     <View
@@ -265,10 +362,7 @@ export default function PlayerScreen() {
         },
       ]}
     >
-      <StatusBar
-        hidden={emTelaCheia}
-        barStyle={escuro || emTelaCheia ? "light-content" : "dark-content"}
-      />
+      <StatusBar hidden={emTelaCheia} barStyle={escuro || emTelaCheia ? "light-content" : "dark-content"} />
       <View style={[styles.header, emTelaCheia && { display: "none" }]}>
         <TouchableOpacity style={styles.iconButton} onPress={voltar}>
           <Ionicons name="arrow-back" size={26} color={colors.primary} />
@@ -282,11 +376,7 @@ export default function PlayerScreen() {
             onPress={compartilhar}
             accessibilityLabel="Compartilhar vídeo"
           >
-            <Ionicons
-              name="share-social-outline"
-              size={25}
-              color={colors.primary}
-            />
+            <Ionicons name="share-social-outline" size={25} color={colors.primary} />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.iconButton} onPress={marcarFavorito}>
@@ -304,7 +394,7 @@ export default function PlayerScreen() {
           ref={videoRef}
           player={player}
           style={styles.video}
-          contentFit="contain"
+          contentFit={proporcao}
           nativeControls={false}
           fullscreenOptions={{ enable: false }}
           surfaceType="textureView"
@@ -312,10 +402,16 @@ export default function PlayerScreen() {
         />
         {emTelaCheia && (
           <TouchableOpacity
-            style={[
-              styles.fullscreenBack,
-              { top: Math.max(insets.top - 8, 4) },
-            ]}
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setInteracao((atual) => atual + 1)}
+            accessibilityRole="button"
+            accessibilityLabel="Mostrar controles"
+          />
+        )}
+        {emTelaCheia && controlesVisiveis && (
+          <TouchableOpacity
+            style={[styles.fullscreenBack, { top: Math.max(insets.top - 8, 4) }]}
             onPress={() => setEmTelaCheia(false)}
             accessibilityLabel="Sair da tela cheia"
           >
@@ -329,64 +425,60 @@ export default function PlayerScreen() {
           styles.card,
           emTelaCheia && styles.fullscreenControls,
           emTelaCheia && { bottom: Math.max(insets.bottom, 8) },
+          emTelaCheia && !controlesVisiveis && { display: "none" },
         ]}
+        onTouchStart={() => {
+          if (emTelaCheia) setInteracao((atual) => atual + 1);
+        }}
       >
         {!emTelaCheia && (
-          <>
-            <Text style={styles.videoName} numberOfLines={2}>
-              {nome}
-            </Text>
-
-            <TouchableOpacity
-              activeOpacity={1}
-              style={styles.progressArea}
-              onLayout={(event) => {
-                barraRef.current = event.nativeEvent.layout.width;
-              }}
-              onPress={(event) => {
-                if (barraRef.current > 0 && total > 0) {
-                  const percentual =
-                    event.nativeEvent.locationX / barraRef.current;
-
-                  player.currentTime =
-                    Math.max(0, Math.min(1, percentual)) * total;
-                }
-              }}
-            >
-              <View pointerEvents="none" style={styles.progressTrack}>
-                <View
-                  style={[styles.progressFill, { width: `${progresso}%` }]}
-                />
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.times}>
-              <Text style={styles.time}>{formatarDuracao(posicao)}</Text>
-
-              <Text style={styles.time}>{formatarDuracao(total)}</Text>
-            </View>
-          </>
+          <Text style={styles.videoName} numberOfLines={2}>
+            {nome}
+          </Text>
         )}
 
         <View
-          style={[
-            styles.controls,
-            emTelaCheia && {
-              justifyContent: "space-around",
-              gap: 0,
-              transform: [{ translateY: 0 }],
-            },
-          ]}
+          style={styles.progressArea}
+          onLayout={(event) => {
+            barraRef.current = event.nativeEvent.layout.width;
+          }}
+          onStartShouldSetResponder={() =>
+            total > 0 && barraRef.current > 0 && player.status === "readyToPlay"
+          }
+          onResponderGrant={(event) => {
+            setTempoArraste(tempoNaBarra(event.nativeEvent.locationX));
+          }}
+          onResponderMove={(event) => {
+            setTempoArraste(tempoNaBarra(event.nativeEvent.locationX));
+          }}
+          onResponderRelease={(event) => {
+            finalizarArraste(event.nativeEvent.locationX);
+          }}
+          onResponderTerminate={() => setTempoArraste(null)}
         >
+          <View pointerEvents="none" style={styles.progressVisual}>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: progressoPercentual }]} />
+            </View>
+            <View style={[styles.progressThumb, { left: progressoPercentual }]} />
+          </View>
+        </View>
+
+        <View style={styles.times}>
+          <Text style={[styles.time, emTelaCheia && styles.fullscreenTime]}>
+            {formatarDuracao(posicaoExibida)}
+          </Text>
+          <Text style={[styles.time, emTelaCheia && styles.fullscreenTime]}>
+            {formatarDuracao(total)}
+          </Text>
+        </View>
+
+        <View style={[styles.controls, emTelaCheia && { justifyContent: "space-around", gap: 0, transform: [{ translateY: 0 }] }]}>
           <TouchableOpacity
             style={styles.seekButton}
             onPress={() => avancar(-5)}
           >
-            <Ionicons
-              name="play-back-outline"
-              size={32}
-              color={emTelaCheia ? "#FFFFFF" : colors.primary}
-            />
+            <Ionicons name="play-back-outline" size={32} color={emTelaCheia ? "#FFFFFF" : colors.primary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -404,64 +496,227 @@ export default function PlayerScreen() {
             style={styles.seekButton}
             onPress={() => avancar(5)}
           >
+            <Ionicons name="play-forward-outline" size={32} color={emTelaCheia ? "#FFFFFF" : colors.primary} />
+          </TouchableOpacity>
+        {emTelaCheia && (
+          <TouchableOpacity
+            style={styles.playButton}
+            onPress={() => setMenuProporcao(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Proporção da tela"
+          >
+            <Ionicons name="scan-outline" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
+        {emTelaCheia && faixasLegenda.length > 0 && (
+          <TouchableOpacity
+            style={styles.playButton}
+            onPress={() => setMenuLegendas(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Legendas"
+          >
             <Ionicons
-              name="play-forward-outline"
-              size={32}
-              color={emTelaCheia ? "#FFFFFF" : colors.primary}
+              name={legendaAtiva ? "chatbox-ellipses" : "chatbox-ellipses-outline"}
+              size={26}
+              color={legendaAtiva ? colors.primary : "#FFFFFF"}
             />
           </TouchableOpacity>
-          {emTelaCheia && (
-            <TouchableOpacity
-              style={styles.playButton}
-              onPress={() => setEmTelaCheia(false)}
-              accessibilityLabel="Sair da tela cheia"
-            >
-              <Ionicons name="contract-outline" size={26} color="#FFFFFF" />
-            </TouchableOpacity>
-          )}
+        )}
+        {emTelaCheia && (
+          <TouchableOpacity style={styles.playButton} onPress={() => setEmTelaCheia(false)} accessibilityLabel="Sair da tela cheia">
+            <Ionicons name="contract-outline" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
         </View>
         {!emTelaCheia && (
-          <View style={styles.tools}>
-            <TouchableOpacity style={styles.tool} onPress={alterarVelocidade}>
-              <Ionicons
-                name="speedometer-outline"
-                size={25}
-                color={colors.primary}
-                style={{ transform: [{ translateY: 5 }] }}
-              />
+        <View style={styles.tools}>
+          <TouchableOpacity style={styles.tool} onPress={alterarVelocidade}>
+            <Ionicons
+              name="speedometer-outline"
+              size={25}
+              color={colors.primary}
+              style={{ transform: [{ translateY: 5 }] }}
+            />
 
-              <Text style={styles.controlText}>{velocidade}x</Text>
-            </TouchableOpacity>
+            <Text style={styles.controlText}>{velocidade}x</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity style={styles.tool} onPress={janelaFlutuante}>
-              <Ionicons
-                name="browsers-outline"
-                size={25}
-                color={colors.primary}
-                style={{ transform: [{ translateY: 5 }] }}
-              />
+          <TouchableOpacity style={styles.tool} onPress={janelaFlutuante}>
+            <Ionicons
+              name="browsers-outline"
+              size={25}
+              color={colors.primary}
+              style={{ transform: [{ translateY: 5 }] }}
+            />
 
-              <Text style={styles.controlText}>Flutuante</Text>
-            </TouchableOpacity>
+            <Text style={styles.controlText}>Flutuante</Text>
+          </TouchableOpacity>
 
+          <TouchableOpacity
+            style={styles.tool}
+            onPress={() => setMenuProporcao(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Proporção da tela"
+          >
+            <Ionicons
+              name="scan-outline"
+              size={25}
+              color={colors.primary}
+              style={{ transform: [{ translateY: 5 }] }}
+            />
+            <Text style={styles.controlText}>Proporção</Text>
+          </TouchableOpacity>
+
+          {faixasLegenda.length > 0 && (
             <TouchableOpacity
               style={styles.tool}
-              onPress={emTelaCheia ? () => setEmTelaCheia(false) : telaCheia}
+              onPress={() => setMenuLegendas(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Legendas"
             >
               <Ionicons
-                name={emTelaCheia ? "contract-outline" : "expand-outline"}
+                name={legendaAtiva ? "chatbox-ellipses" : "chatbox-ellipses-outline"}
                 size={25}
                 color={colors.primary}
                 style={{ transform: [{ translateY: 5 }] }}
               />
-
-              <Text style={styles.controlText}>
-                {emTelaCheia ? "Sair da tela cheia" : "Tela cheia"}
-              </Text>
+              <Text style={styles.controlText}>Legendas</Text>
             </TouchableOpacity>
-          </View>
+          )}
+          <TouchableOpacity style={styles.tool} onPress={emTelaCheia ? () => setEmTelaCheia(false) : telaCheia}>
+            <Ionicons
+              name={emTelaCheia ? "contract-outline" : "expand-outline"}
+              size={25}
+              color={colors.primary}
+              style={{ transform: [{ translateY: 5 }] }}
+            />
+
+            <Text style={styles.controlText}>{emTelaCheia ? "Sair da tela cheia" : "Tela cheia"}</Text>
+          </TouchableOpacity>
+        </View>
         )}
       </View>
+      <Modal
+        visible={menuProporcao}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuProporcao(false)}
+      >
+        <View style={styles.alertOverlay}>
+          <View style={[styles.alertCard, styles.proportionCard]}>
+            <Text style={[styles.alertTitle, { textAlign: "center" }]}>
+              Proporção da tela
+            </Text>
+
+            {OPCOES_PROPORCAO.map((opcao) => {
+              const selecionada = proporcao === opcao.valor;
+
+              return (
+                <TouchableOpacity
+                  key={opcao.valor}
+                  style={styles.proportionOption}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: selecionada }}
+                  onPress={() => {
+                    setProporcao(opcao.valor);
+                    setMenuProporcao(false);
+                  }}
+                >
+                  <View style={styles.proportionInfo}>
+                    <Text style={styles.proportionTitle}>{opcao.titulo}</Text>
+                    <Text style={styles.proportionDescription}>
+                      {opcao.descricao}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={selecionada ? "checkmark-circle" : "ellipse-outline"}
+                    size={22}
+                    color={selecionada ? colors.primary : colors.muted}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+
+            <TouchableOpacity
+              style={styles.proportionCancel}
+              onPress={() => setMenuProporcao(false)}
+            >
+              <Text style={styles.proportionTitle}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={menuLegendas}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuLegendas(false)}
+      >
+        <View style={styles.alertOverlay}>
+          <View style={[styles.alertCard, styles.proportionCard]}>
+            <Text style={[styles.alertTitle, { textAlign: "center" }]}>
+              Legendas
+            </Text>
+
+            <ScrollView
+              style={{ flexGrow: 0, maxHeight: Math.max(72, Math.min(280, alturaTela - 190)) }}
+              showsVerticalScrollIndicator={false}
+            >
+              <TouchableOpacity
+                style={styles.proportionOption}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: legendaAtiva === null }}
+                onPress={() => escolherLegenda(null)}
+              >
+                <Text style={styles.proportionTitle}>Desativadas</Text>
+                <Ionicons
+                  name={legendaAtiva === null ? "checkmark-circle" : "ellipse-outline"}
+                  size={22}
+                  color={legendaAtiva === null ? colors.primary : colors.muted}
+                />
+              </TouchableOpacity>
+
+              {faixasLegenda.map((faixa, indice) => {
+                const selecionada = mesmaLegenda(legendaAtiva, faixa);
+                const titulo = faixa.label || faixa.name || faixa.language || `Legenda ${indice + 1}`;
+
+                return (
+                  <TouchableOpacity
+                    key={`${faixa.id ?? faixa.language}-${indice}`}
+                    style={styles.proportionOption}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: selecionada }}
+                    onPress={() => escolherLegenda(faixa)}
+                  >
+                    <View style={styles.proportionInfo}>
+                      <Text style={styles.proportionTitle} numberOfLines={2}>
+                        {titulo}
+                      </Text>
+                      {!!faixa.name && faixa.name !== titulo && (
+                        <Text style={styles.proportionDescription} numberOfLines={1}>
+                          {faixa.name}
+                        </Text>
+                      )}
+                    </View>
+                    <Ionicons
+                      name={selecionada ? "checkmark-circle" : "ellipse-outline"}
+                      size={22}
+                      color={selecionada ? colors.primary : colors.muted}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.proportionCancel}
+              onPress={() => setMenuLegendas(false)}
+            >
+              <Text style={styles.proportionTitle}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={aviso !== null}
         transparent
@@ -470,11 +725,7 @@ export default function PlayerScreen() {
       >
         <View style={styles.alertOverlay}>
           <View style={styles.alertCard}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={42}
-              color={colors.primary}
-            />
+            <Ionicons name="alert-circle-outline" size={42} color={colors.primary} />
 
             <Text style={styles.alertTitle}>MediaPlayer</Text>
 
@@ -493,224 +744,279 @@ export default function PlayerScreen() {
   );
 }
 
-function criarEstilos(
-  colors: ReturnType<typeof useTheme>["colors"],
-  escuro: boolean,
-) {
+function criarEstilos(colors: ReturnType<typeof useTheme>["colors"], escuro: boolean) {
   return StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.background,
-      paddingHorizontal: 12,
-      gap: 12,
-    },
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: 12,
+    gap: 12,
+  },
 
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      height: 48,
-    },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 48,
+  },
 
-    title: {
-      fontFamily: fonts.semibold,
-      fontSize: 19,
-      color: colors.text,
-    },
+  title: {
+    fontFamily: fonts.semibold,
+    fontSize: 19,
+    color: colors.text,
+  },
 
-    iconButton: {
-      width: 44,
-      height: 44,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+  iconButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-    fullscreenControls: {
-      backgroundColor: "transparent",
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderTopColor: "rgba(255,255,255,0.15)",
-      borderBottomColor: "rgba(255,255,255,0.15)",
-      borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.15)",
-      borderRadius: 22,
-      paddingVertical: 6,
-      position: "absolute",
-      left: 12,
-      right: 12,
-      zIndex: 10,
-      elevation: 10,
-    },
+  fullscreenControls: {
+    backgroundColor: "transparent",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.15)",
+    borderBottomColor: "rgba(255,255,255,0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderRadius: 22,
+    paddingVertical: 6,
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
+    elevation: 10,
+  },
 
-    fullscreenBack: {
-      position: "absolute",
-      left: 14,
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: "rgba(0, 0, 0, 0.55)",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 10,
-      elevation: 10,
-    },
+  fullscreenBack: {
+    position: "absolute",
+    left: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+    elevation: 10,
+  },
 
-    videoContainer: {
-      flex: 1,
-      backgroundColor: "#000000",
-      borderRadius: 20,
-      overflow: "hidden",
-    },
+  videoContainer: {
+    flex: 1,
+    backgroundColor: "#000000",
+    borderRadius: 20,
+    overflow: "hidden",
+  },
 
-    video: {
-      width: "100%",
-      height: "100%",
-    },
+  video: {
+    width: "100%",
+    height: "100%",
+  },
 
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: 22,
-      borderWidth: 1,
-      borderTopWidth: 2,
-      borderBottomWidth: 4,
-      borderTopColor: escuro ? "#475569" : "#FFFFFF",
-      borderBottomColor: escuro ? "#020617" : "#94A3B8",
-      borderColor: colors.border,
-      padding: 10,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      gap: 0,
-    },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderTopWidth: 2,
+    borderBottomWidth: 4,
+    borderTopColor: escuro ? "#475569" : "#FFFFFF",
+    borderBottomColor: escuro ? "#020617" : "#94A3B8",
+    borderColor: colors.border,
+    padding: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 0,
+  },
 
-    videoName: {
-      fontFamily: fonts.semibold,
-      fontSize: 14,
-      color: colors.text,
-      textAlign: "center",
-    },
+  videoName: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.text,
+    textAlign: "center",
+  },
 
-    progressArea: {
-      height: 5,
-      justifyContent: "center",
-    },
+  progressArea: {
+    height: 24,
+    justifyContent: "center",
+  },
 
-    progressTrack: {
-      height: 6,
-      backgroundColor: colors.border,
-      borderRadius: 8,
-      overflow: "hidden",
-    },
+  progressVisual: {
+    height: 20,
+    justifyContent: "center",
+  },
 
-    progressFill: {
-      height: "100%",
-      backgroundColor: colors.primary,
-      borderRadius: 8,
-    },
+  progressThumb: {
+    position: "absolute",
+    top: 4,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.primary,
+    transform: [{ translateX: -6 }],
+  },
 
-    times: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-    },
+  fullscreenTime: {
+    color: "#FFFFFF",
+  },
 
-    time: {
-      fontFamily: fonts.regular,
-      fontSize: 12,
-      color: colors.muted,
-    },
+  progressTrack: {
+    height: 6,
+    backgroundColor: colors.border,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
 
-    controls: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 34,
-      paddingVertical: 0,
-      transform: [{ translateY: -5 }],
-    },
+  progressFill: {
+    height: "100%",
+    backgroundColor: colors.primary,
+    borderRadius: 8,
+  },
 
-    alertOverlay: {
-      flex: 1,
-      backgroundColor: "rgba(0, 0, 0, 0.60)",
-      justifyContent: "center",
-      alignItems: "center",
-      padding: 28,
-    },
+  times: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
 
-    alertCard: {
-      width: "100%",
-      maxWidth: 340,
-      backgroundColor: colors.card,
-      borderRadius: 24,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 24,
-      alignItems: "center",
-      gap: 14,
-    },
+  time: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.muted,
+  },
 
-    alertTitle: {
-      fontFamily: fonts.semibold,
-      fontSize: 20,
-      color: colors.text,
-    },
+  controls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 34,
+    paddingVertical: 0,
+    transform: [{ translateY: -5 }],
+  },
 
-    alertMessage: {
-      fontFamily: fonts.regular,
-      fontSize: 14,
-      color: colors.muted,
-      textAlign: "center",
-    },
+  alertOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.60)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 28,
+  },
 
-    alertButton: {
-      backgroundColor: colors.primary,
-      borderRadius: 14,
-      paddingVertical: 12,
-      width: "100%",
-      alignItems: "center",
-      marginTop: 6,
-    },
+  alertCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 24,
+    alignItems: "center",
+    gap: 14,
+  },
 
-    alertButtonText: {
-      fontFamily: fonts.semibold,
-      fontSize: 15,
-      color: "#FFFFFF",
-    },
+  proportionCard: {
+    padding: 16,
+    gap: 4,
+    alignItems: "stretch",
+  },
 
-    seekButton: {
-      alignItems: "center",
-      gap: 4,
-    },
+  proportionOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    minHeight: 48,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
 
-    playButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 32,
-      backgroundColor: "transparent",
-      alignItems: "center",
-      justifyContent: "center",
-    },
+  proportionInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
 
-    controlText: {
-      fontFamily: fonts.medium,
-      fontSize: 11,
-      color: colors.muted,
-    },
+  proportionTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.text,
+  },
 
-    tools: {
-      flexDirection: "row",
-      justifyContent: "space-around",
-      borderTopWidth: 1,
-      borderTopColor: colors.divider,
-      paddingTop: 6,
-    },
+  proportionDescription: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    color: colors.muted,
+  },
 
-    tool: {
-      alignItems: "center",
-      gap: 4,
-    },
+  proportionCancel: {
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-    headerActions: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
-  });
+  alertTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 20,
+    color: colors.text,
+  },
+
+  alertMessage: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: "center",
+  },
+
+  alertButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 12,
+    width: "100%",
+    alignItems: "center",
+    marginTop: 6,
+  },
+
+  alertButtonText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: "#FFFFFF",
+  },
+
+  seekButton: {
+    alignItems: "center",
+    gap: 4,
+  },
+
+  playButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 32,
+    backgroundColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  controlText: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    color: colors.muted,
+  },
+
+  tools: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    paddingTop: 6,
+  },
+
+  tool: {
+    alignItems: "center",
+    gap: 4,
+  },
+
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+});
 }
