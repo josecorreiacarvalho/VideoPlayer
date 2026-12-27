@@ -9,11 +9,13 @@ import {
   ScrollView,
   StatusBar,
   useWindowDimensions,
+  Platform,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEvent } from "expo";
+import * as Brightness from "expo-brightness";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { formatarDuracao } from "../lib/biblioteca";
@@ -62,7 +64,12 @@ export default function PlayerScreen() {
     pausarAudioRef.current = pausar;
   }, [pausar]);
   const insets = useSafeAreaInsets();
-  const { height: alturaTela } = useWindowDimensions();
+  const { height: alturaTela, width: larguraTela } = useWindowDimensions();
+  const horizontal = larguraTela > alturaTela;
+  const margemTopo = Math.max(insets.top, horizontal ? 12 : 36);
+  const margemEsquerda = Math.max(insets.left, horizontal ? 36 : 12);
+  const margemDireita = Math.max(insets.right, horizontal ? 36 : 12);
+  const margemBase = Math.max(insets.bottom, 12);
   const { colors, escuro } = useTheme();
   const styles = useMemo(() => criarEstilos(colors, escuro), [colors, escuro]);
 
@@ -102,6 +109,64 @@ export default function PlayerScreen() {
     player.loop = false;
     player.timeUpdateEventInterval = 0.5;
   });
+
+  const [indicador, setIndicador] = useState<{ tipo: "brilho" | "volume"; valor: number } | null>(null);
+  const brilhoRef = useRef(0.5);
+  const brilhoPronto = useRef(false);
+  const brilhoOriginal = useRef(0.5);
+  const brilhoAlterado = useRef(false);
+  const filaBrilho = useRef<Promise<void>>(Promise.resolve());
+  const timerIndicador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gesto = useRef({ y: 0, base: 0, moveu: false, ultimo: 0 });
+
+  useEffect(() => {
+    let ativo = true;
+    Brightness.getBrightnessAsync().then((valor) => {
+      if (!ativo) return;
+      brilhoRef.current = valor;
+      brilhoOriginal.current = valor;
+      brilhoPronto.current = true;
+    }).catch(() => {});
+    return () => {
+      ativo = false;
+      brilhoPronto.current = false;
+      if (timerIndicador.current) clearTimeout(timerIndicador.current);
+      if (brilhoAlterado.current) {
+        void filaBrilho.current.then(async () => {
+          if (Platform.OS === "android") {
+            await Brightness.restoreSystemBrightnessAsync();
+          } else {
+            await Brightness.setBrightnessAsync(brilhoOriginal.current);
+          }
+        }).catch(() => {});
+      }
+    };
+  }, []);
+
+  function iniciarGesto(tipo: "brilho" | "volume", y: number) {
+    gesto.current = { y, base: tipo === "brilho" ? brilhoRef.current : player.volume, moveu: false, ultimo: 0 };
+  }
+
+  function moverGesto(tipo: "brilho" | "volume", y: number, finalizar = false) {
+    const g = gesto.current;
+    const delta = g.y - y;
+    if (!g.moveu && Math.abs(delta) < 10) return;
+    g.moveu = true;
+    if (!finalizar && Date.now() - g.ultimo < 60) return;
+    g.ultimo = Date.now();
+    const valor = Math.max(tipo === "brilho" ? 0.03 : 0, Math.min(1, g.base + delta / 240));
+    if (tipo === "brilho") {
+      if (!brilhoPronto.current) return;
+      brilhoRef.current = valor;
+      brilhoAlterado.current = true;
+      filaBrilho.current = filaBrilho.current.then(() => Brightness.setBrightnessAsync(valor)).catch(() => {});
+    } else {
+      player.volume = valor;
+    }
+    if (timerIndicador.current) clearTimeout(timerIndicador.current);
+    setIndicador({ tipo, valor });
+    timerIndicador.current = setTimeout(() => setIndicador(null), 1000);
+  }
 
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
@@ -354,9 +419,10 @@ export default function PlayerScreen() {
       style={[
         styles.container,
         {
-          paddingTop: emTelaCheia ? 0 : insets.top + 10,
-          paddingBottom: emTelaCheia ? 0 : insets.bottom + 12,
-          paddingHorizontal: emTelaCheia ? 0 : 12,
+          paddingTop: emTelaCheia ? margemTopo : insets.top + 10,
+          paddingBottom: emTelaCheia ? margemBase : insets.bottom + 12,
+          paddingLeft: emTelaCheia ? margemEsquerda : 12,
+          paddingRight: emTelaCheia ? margemDireita : 12,
           gap: emTelaCheia ? 0 : 12,
           backgroundColor: emTelaCheia ? "#000000" : colors.background,
         },
@@ -400,18 +466,32 @@ export default function PlayerScreen() {
           surfaceType="textureView"
           allowsPictureInPicture
         />
-        {emTelaCheia && (
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setInteracao((atual) => atual + 1)}
-            accessibilityRole="button"
-            accessibilityLabel="Mostrar controles"
-          />
+        <View style={[StyleSheet.absoluteFill, { flexDirection: "row" }]}>
+          {(["brilho", "volume"] as const).map((tipo) => (
+            <View
+              key={tipo}
+              style={{ flex: 1 }}
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={(event) => iniciarGesto(tipo, event.nativeEvent.pageY)}
+              onResponderMove={(event) => moverGesto(tipo, event.nativeEvent.pageY)}
+              onResponderRelease={(event) => {
+                moverGesto(tipo, event.nativeEvent.pageY, true);
+                if (!gesto.current.moveu && emTelaCheia) setInteracao((atual) => atual + 1);
+              }}
+            />
+          ))}
+        </View>
+        {indicador && (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+            <View style={{ backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 18, padding: 16, alignItems: "center", gap: 8 }}>
+              <Ionicons name={indicador.tipo === "brilho" ? "sunny-outline" : "volume-high-outline"} size={32} color="#FFFFFF" />
+              <Text style={{ color: "#FFFFFF", fontFamily: fonts.semibold }}>{Math.round(indicador.valor * 100)}%</Text>
+            </View>
+          </View>
         )}
         {emTelaCheia && controlesVisiveis && (
           <TouchableOpacity
-            style={[styles.fullscreenBack, { top: Math.max(insets.top - 8, 4) }]}
+            style={[styles.fullscreenBack, { top: 8 }]}
             onPress={() => setEmTelaCheia(false)}
             accessibilityLabel="Sair da tela cheia"
           >
@@ -424,7 +504,7 @@ export default function PlayerScreen() {
         style={[
           styles.card,
           emTelaCheia && styles.fullscreenControls,
-          emTelaCheia && { bottom: Math.max(insets.bottom, 8) },
+          emTelaCheia && { bottom: margemBase, left: margemEsquerda, right: margemDireita },
           emTelaCheia && !controlesVisiveis && { display: "none" },
         ]}
         onTouchStart={() => {
